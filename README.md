@@ -8,10 +8,14 @@ Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk
 
 - **Server Host (`server/app.mjs` & `server/router.mjs`)**: Server HTTP native Node.js (zero npm dependencies) yang melayani aset statis (`dist/`) sekaligus seluruh REST API (`/api/*`) dengan header keamanan ketat (`Content-Security-Policy` murni `'self'`, anti-clickjacking, anti-MIME sniffing, dan validasi CSRF same-origin).
 - **Database Lokal (`server/db.mjs`)**: **SQLite (`node:sqlite`, mode WAL)** tersimpan di `data/portal.db` pada komputer host — cepat, stabil, mendukung akses banyak komputer loket bersamaan, dan tidak perlu menginstall database server terpisah atau Docker.
-- **Autentikasi, RBAC & Keamanan Login (`server/security.mjs`)**:
-  - 5 peran bawaan: **Admin**, **Petugas Loket**, **Kabid**, **Sekretaris Dinas**, dan **Kepala Dinas**.
-  - Password di-hash menggunakan `crypto.scrypt` dengan salt acak dan verifikasi *constant-time*.
-  - Sesi memakai **HttpOnly cookie** terverifikasi di tabel `sessions` (penonaktifan peran oleh Admin langsung mencabut seluruh sesi aktif peran tersebut).
+- **Autentikasi, Daftar Akun, RBAC & Keamanan Login (`server/security.mjs`)**:
+  - 5 peran: **Admin** (akun tunggal bawaan, masuk langsung dengan kata sandi Admin) serta 4 divisi operasional (**Petugas Loket**, **Kabid**, **Sekretaris Dinas**, dan **Kepala Dinas**).
+  - **Daftar Akun (Sign Up) dengan Kata Sandi Pribadi**: Petugas di 4 divisi operasional mendaftar menggunakan nama lengkap (username) dan kata sandi pribadi (minimal 4 karakter, disertai pengingat agar memilih kata sandi yang mudah diingat).
+  - **Keunikan Global & Kuota Divisi**: Satu username hanya boleh terdaftar pada satu divisi saja. Batas kuota akun per divisi: **Petugas Loket** (multi akun), **Kabid** (maks. 3 akun), **Sekretaris Dinas** (maks. 1 akun), dan **Kepala Dinas** (maks. 1 akun).
+  - **Manajemen Akun Lengkap oleh Admin (`Peran & Akun`)**: Admin dapat menambah akun, mengedit nama, memindahkan divisi, menonaktifkan/mengaktifkan akun maupun divisi, mengeluarkan sesi aktif secara paksa, menghapus akun, mereset kata sandi, serta mengecek kata sandi akun terdaftar melalui brankas terenkripsi `AES-256-GCM` (`data/.vault.key`, khusus Admin).
+  - **Panel Status Akun (Semua Peran)**: Tersedia untuk seluruh peran guna memantau akun mana yang sedang aktif (login) dan tidak aktif secara real-time, lengkap dengan ringkasan per divisi dan pembaruan otomatis.
+  - Password diverifikasi menggunakan `crypto.scrypt` dengan salt acak dan perbandingan *constant-time*.
+  - Sesi memakai **HttpOnly cookie** terverifikasi di tabel `sessions`, mendukung fitur **Tetap masuk di perangkat ini** (cookie persisten 30 hari dengan pembaruan otomatis/*sliding renewal* & sinkronisasi logout lintas tab).
   - **CAPTCHA SVG Lokal Offline** (dibuat & diverifikasi di server lokal tanpa internet) + **rate-limit & lockout login persisten di sisi server**.
 - **Penyimpanan Lampiran Privat (`server/storage.mjs`)**:
   - Validasi keamanan 10 lapis di browser + validasi ulang ekstensi, ukuran (maks. 5 MB), dan *magic bytes* di server.
@@ -66,7 +70,7 @@ New-NetFirewallRule -DisplayName "Portal Pengaduan Disdukcapil (LAN 3000)" -Dire
 | `npm run build` | Hanya membangun ulang aset statis ke folder `dist/` |
 | `npm run seed:demo` | Mengisi 3 data masyarakat & 3 tiket contoh (aman dijalankan berulang / idempoten) |
 | `npm run set-password -- <peran> <sandi_baru>` | Mengubah kata sandi peran (`admin`, `petugas`, `kabid`, `sekretaris`, `kadin`) & mencabut sesi lama |
-| `npm run backup` | Membuat backup aman *online snapshot* database (`VACUUM INTO`) + seluruh lampiran ke `backups/backup-YYYYMMDD-HHMMSS/` |
+| `npm run backup` | Membuat backup aman *online snapshot* database (`VACUUM INTO`), kunci brankas `.vault.key`, & seluruh lampiran ke `backups/backup-YYYYMMDD-HHMMSS/` |
 
 ---
 
@@ -79,20 +83,20 @@ New-NetFirewallRule -DisplayName "Portal Pengaduan Disdukcapil (LAN 3000)" -Dire
 │   ├── config.mjs        # Pembaca .env.local, path data/lampiran, & deteksi IP LAN
 │   ├── db.mjs            # Inisialisasi SQLite (WAL), skema tabel, guard login & device activity
 │   ├── mailer.mjs        # Modul notifikasi email opsional (default nonaktif pada mode intranet)
-│   ├── router.mjs        # Seluruh endpoint REST API lokal + RBAC per peran
-│   └── security.mjs      # scrypt hashing, HttpOnly session cookie, CAPTCHA SVG offline, CSRF check
+│   ├── router.mjs        # Seluruh endpoint REST API lokal, kuota divisi, status akun, & RBAC
+│   └── security.mjs      # scrypt hashing, AES-256-GCM vault khusus Admin, HttpOnly cookie, CAPTCHA SVG offline, CSRF
 ├── scripts/
 │   ├── build.mjs         # Bundler aset statis lokal ke dist/
 │   ├── dev-server.mjs    # Launcher dev/host lokal
 │   ├── seed-demo.mjs     # Pengisi data contoh untuk uji coba / demo
 │   ├── set-password.mjs  # Utilitas CLI ganti kata sandi peran
-│   └── backup.mjs        # Utilitas CLI backup database & lampiran
+│   └── backup.mjs        # Utilitas CLI backup database, .vault.key, & lampiran
 ├── css/                  # Stylesheet antarmuka (tanpa Google Fonts eksternal)
 ├── js/                   # Logika frontend (100% memanggil /api/* lokal)
-├── data/                 # (Gitignored) Database SQLite (portal.db) & lampiran privat (attachments/)
+├── data/                 # (Gitignored) Database SQLite (portal.db), kunci brankas (.vault.key), & lampiran (attachments/)
 ├── backups/              # (Gitignored) Hasil backup harian
-├── index.html            # Halaman login (dengan CAPTCHA SVG lokal)
-├── pengaduan.html        # Halaman utama dashboard pengaduan
+├── index.html            # Halaman masuk & daftar akun (dengan CAPTCHA SVG lokal)
+├── pengaduan.html        # Halaman utama dashboard pengaduan, statistik, status akun, & kelola peran/akun
 └── .env.example          # Template konfigurasi host lokal
 ```
 
