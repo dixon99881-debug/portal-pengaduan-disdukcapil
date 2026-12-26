@@ -57,6 +57,16 @@ const attachmentFilesCopied = copyDirRecursive(
   path.join(targetDir, "attachments")
 );
 
+const vaultKeyPath = path.join(config.dataDir, ".vault.key");
+let vaultKeyCopied = false;
+if (fs.existsSync(vaultKeyPath)) {
+  fs.copyFileSync(vaultKeyPath, path.join(targetDir, ".vault.key"));
+  vaultKeyCopied = true;
+}
+
 console.log(`[backup] Backup selesai: ${targetDir}`);
 console.log(`[backup] - Database : ${targetDbPath}`);
 console.log(`[backup] - Lampiran : ${attachmentFilesCopied} file`);
+if (vaultKeyCopied) {
+  console.log(`[backup] - Kunci    : .vault.key tersalin`);
+}

@@ -1099,6 +1099,7 @@
       username: String(row.username || "").trim(),
       active: row.active !== false,
       hasPassword: Boolean(row.has_password),
+      canRevealPassword: Boolean(row.can_reveal_password),
       activeSessions: Number(row.active_sessions || 0),
       lastSeenAt: String(row.last_seen_at || ""),
       createdAt: String(row.created_at || ""),
@@ -1152,6 +1153,22 @@
     return {
       account: mapAccountFromDb(res.data),
       revokedCount: Number(res.revokedCount || 0)
+    };
+  }
+
+  async function revealAccountPasswordRemote(id) {
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error("ID akun tidak valid.");
+    }
+    const res = await localApiJson(`/api/users/${numericId}/password`);
+    return {
+      id: Number(res.id || numericId),
+      role: normalizeRoleKey(res.role),
+      username: String(res.username || ""),
+      available: Boolean(res.available),
+      password: String(res.password || ""),
+      message: String(res.message || "")
     };
   }
 
@@ -2280,6 +2297,7 @@
     createAccountRemote,
     updateAccountRemote,
     forceLogoutAccountRemote,
+    revealAccountPasswordRemote,
     deleteAccountRemote,
     fetchAccountStatus,
     fetchCitizens,

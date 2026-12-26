@@ -4913,6 +4913,48 @@
   margin-left: auto;
 }
 
+.account-password-vault-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+}
+
+.account-password-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-all;
+  user-select: all;
+}
+
+.account-password-value.is-masked {
+  color: var(--text-muted);
+  letter-spacing: 0.14em;
+  user-select: none;
+}
+
+.account-password-value.is-unavailable {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: #fcd34d;
+  user-select: none;
+}
+
+.account-password-vault-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 720px) {
   .account-create-role,
   .account-create-name,

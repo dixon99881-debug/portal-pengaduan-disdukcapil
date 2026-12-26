@@ -79,6 +79,9 @@
   let isSavingAccountEdit = false;
   let isForcingAccountLogout = false;
   let isDeletingAccount = false;
+  let revealedAccountPassword = "";
+  let isAccountPasswordVisible = false;
+  let isRevealingAccountPassword = false;
   const busyAccountActionIds = new Set();
   let citizenSearch = "";
   let citizenStatusFilter = "all";
@@ -277,6 +280,10 @@
   const inpEditAccountUsername = document.getElementById("inp-edit-account-username");
   const inpEditAccountRole = document.getElementById("inp-edit-account-role");
   const inpEditAccountActive = document.getElementById("inp-edit-account-active");
+  const editAccountPasswordDisplay = document.getElementById("edit-account-password-display");
+  const btnRevealAccountPassword = document.getElementById("btn-reveal-account-password");
+  const btnCopyAccountPassword = document.getElementById("btn-copy-account-password");
+  const editAccountPasswordNote = document.getElementById("edit-account-password-note");
   const inpEditAccountPassword = document.getElementById("inp-edit-account-password");
   const editAccountDivisionWarning = document.getElementById("edit-account-division-warning");
   const editAccountError = document.getElementById("edit-account-error");
@@ -2701,6 +2708,9 @@
             </td>
             <td class="cell-right col-actions">
               <div class="action-group">
+                <button type="button" class="btn-secondary btn-sm" data-action="reveal-account-password" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
+                  Cek Sandi
+                </button>
                 <button type="button" class="btn-secondary btn-sm" data-action="edit-account" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
                   Atur
                 </button>
@@ -4724,7 +4734,175 @@
     }
   }
 
-  function openModalEditAccount(accountId) {
+  function resetAccountPasswordRevealUI(acc = null) {
+    revealedAccountPassword = "";
+    isAccountPasswordVisible = false;
+    isRevealingAccountPassword = false;
+
+    if (editAccountPasswordDisplay) {
+      if (acc && acc.canRevealPassword === false) {
+        editAccountPasswordDisplay.textContent = "Belum tersimpan (akun lama)";
+        editAccountPasswordDisplay.classList.remove("is-masked");
+        editAccountPasswordDisplay.classList.add("is-unavailable");
+      } else {
+        editAccountPasswordDisplay.textContent = "••••••••";
+        editAccountPasswordDisplay.classList.add("is-masked");
+        editAccountPasswordDisplay.classList.remove("is-unavailable");
+      }
+    }
+
+    if (btnRevealAccountPassword) {
+      btnRevealAccountPassword.disabled = Boolean(acc && acc.canRevealPassword === false);
+      btnRevealAccountPassword.textContent = "Lihat Sandi";
+    }
+
+    if (btnCopyAccountPassword) {
+      btnCopyAccountPassword.hidden = true;
+      btnCopyAccountPassword.textContent = "Salin";
+    }
+
+    if (editAccountPasswordNote) {
+      editAccountPasswordNote.textContent =
+        acc && acc.canRevealPassword === false
+          ? "Akun ini dibuat sebelum fitur cek kata sandi aktif. Isi kolom Reset Kata Sandi di bawah agar kata sandinya tersimpan dan dapat dilihat."
+          : "Klik Lihat Sandi untuk mengecek kata sandi akun ini.";
+    }
+  }
+
+  async function handleToggleRevealAccountPassword() {
+    if (currentRole !== "admin" || isRevealingAccountPassword || !editAccountId) return;
+    const accId = Number(editAccountId.value);
+    if (!Number.isFinite(accId) || accId <= 0) return;
+
+    if (isAccountPasswordVisible) {
+      isAccountPasswordVisible = false;
+      if (editAccountPasswordDisplay) {
+        editAccountPasswordDisplay.textContent = "••••••••";
+        editAccountPasswordDisplay.classList.add("is-masked");
+        editAccountPasswordDisplay.classList.remove("is-unavailable");
+      }
+      if (btnRevealAccountPassword) btnRevealAccountPassword.textContent = "Lihat Sandi";
+      if (btnCopyAccountPassword) btnCopyAccountPassword.hidden = true;
+      return;
+    }
+
+    if (revealedAccountPassword) {
+      isAccountPasswordVisible = true;
+      if (editAccountPasswordDisplay) {
+        editAccountPasswordDisplay.textContent = revealedAccountPassword;
+        editAccountPasswordDisplay.classList.remove("is-masked", "is-unavailable");
+      }
+      if (btnRevealAccountPassword) btnRevealAccountPassword.textContent = "Sembunyikan";
+      if (btnCopyAccountPassword) btnCopyAccountPassword.hidden = false;
+      return;
+    }
+
+    if (typeof Data.revealAccountPasswordRemote !== "function") return;
+    isRevealingAccountPassword = true;
+    if (btnRevealAccountPassword) {
+      btnRevealAccountPassword.disabled = true;
+      btnRevealAccountPassword.textContent = "Memuat...";
+    }
+
+    try {
+      const res = await Data.revealAccountPasswordRemote(accId);
+      // Guard against modal closed or switched while fetching
+      if (!modalEditAccount || modalEditAccount.hidden || Number(editAccountId.value) !== accId) {
+        return;
+      }
+      if (res && res.available && res.password) {
+        revealedAccountPassword = res.password;
+        isAccountPasswordVisible = true;
+        if (editAccountPasswordDisplay) {
+          editAccountPasswordDisplay.textContent = revealedAccountPassword;
+          editAccountPasswordDisplay.classList.remove("is-masked", "is-unavailable");
+        }
+        if (btnRevealAccountPassword) {
+          btnRevealAccountPassword.disabled = false;
+          btnRevealAccountPassword.textContent = "Sembunyikan";
+        }
+        if (btnCopyAccountPassword) btnCopyAccountPassword.hidden = false;
+        if (editAccountPasswordNote) {
+          editAccountPasswordNote.textContent = "Kata sandi ditampilkan khusus untuk Administrator.";
+        }
+      } else {
+        if (editAccountPasswordDisplay) {
+          editAccountPasswordDisplay.textContent = "Belum tersimpan (akun lama)";
+          editAccountPasswordDisplay.classList.remove("is-masked");
+          editAccountPasswordDisplay.classList.add("is-unavailable");
+        }
+        if (btnRevealAccountPassword) {
+          btnRevealAccountPassword.disabled = true;
+          btnRevealAccountPassword.textContent = "Lihat Sandi";
+        }
+        if (btnCopyAccountPassword) btnCopyAccountPassword.hidden = true;
+        if (editAccountPasswordNote) {
+          editAccountPasswordNote.textContent =
+            (res && res.message) ||
+            "Kata sandi akun lama belum tersimpan di brankas. Gunakan Reset Kata Sandi di bawah.";
+        }
+      }
+    } catch (err) {
+      if (btnRevealAccountPassword) {
+        btnRevealAccountPassword.disabled = false;
+        btnRevealAccountPassword.textContent = "Lihat Sandi";
+      }
+      showToast((err && err.message) || "Gagal mengecek kata sandi akun.", "error");
+    } finally {
+      isRevealingAccountPassword = false;
+    }
+  }
+
+  function copyPlainTextReliable(text) {
+    const str = String(text ?? "");
+    if (!str) return Promise.resolve(false);
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(str).then(
+        () => true,
+        () => fallbackCopyPlainText(str)
+      );
+    }
+    return Promise.resolve(fallbackCopyPlainText(str));
+  }
+
+  function fallbackCopyPlainText(str) {
+    const temp = document.createElement("textarea");
+    temp.value = str;
+    temp.setAttribute("readonly", "");
+    temp.style.position = "fixed";
+    temp.style.top = "-9999px";
+    temp.style.opacity = "0";
+    document.body.appendChild(temp);
+    temp.select();
+    temp.setSelectionRange(0, str.length);
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (_) {
+      ok = false;
+    }
+    temp.remove();
+    return ok;
+  }
+
+  function handleCopyAccountPassword() {
+    if (!revealedAccountPassword) return;
+    copyPlainTextReliable(revealedAccountPassword).then((ok) => {
+      if (ok) {
+        showToast("Kata sandi akun disalin ke clipboard.", "success");
+        if (btnCopyAccountPassword) {
+          btnCopyAccountPassword.textContent = "Tersalin";
+          setTimeout(() => {
+            if (btnCopyAccountPassword) btnCopyAccountPassword.textContent = "Salin";
+          }, 1800);
+        }
+      } else {
+        showToast("Gagal menyalin otomatis. Silakan blok dan salin secara manual.", "info");
+      }
+    });
+  }
+
+  function openModalEditAccount(accountId, { autoRevealPassword = false } = {}) {
     if (currentRole !== "admin" || !modalEditAccount) return;
     const numericId = Number(accountId);
     const acc = personnelAccounts.find((a) => a.id === numericId);
@@ -4736,13 +4914,18 @@
     if (inpEditAccountRole) inpEditAccountRole.value = acc.role || "petugas";
     if (inpEditAccountActive) inpEditAccountActive.value = acc.active ? "true" : "false";
     if (inpEditAccountPassword) inpEditAccountPassword.value = "";
+    resetAccountPasswordRevealUI(acc);
     setEditAccountError("");
     renderEditAccountContext(acc);
     syncEditAccountDivisionWarning();
 
     modalEditAccount.hidden = false;
     syncBodyScrollLock();
-    if (inpEditAccountUsername) {
+
+    if (autoRevealPassword && acc.canRevealPassword !== false) {
+      handleToggleRevealAccountPassword();
+      if (btnRevealAccountPassword) btnRevealAccountPassword.focus();
+    } else if (inpEditAccountUsername) {
       inpEditAccountUsername.focus();
       inpEditAccountUsername.select();
     }
@@ -4753,6 +4936,7 @@
     modalEditAccount.hidden = true;
     if (editAccountId) editAccountId.value = "";
     if (inpEditAccountPassword) inpEditAccountPassword.value = "";
+    resetAccountPasswordRevealUI(null);
     setEditAccountError("");
     syncBodyScrollLock();
   }
@@ -6509,6 +6693,14 @@
     btnEditAccountForceLogout.addEventListener("click", handleForceLogoutAccount);
   }
 
+  if (btnRevealAccountPassword) {
+    btnRevealAccountPassword.addEventListener("click", handleToggleRevealAccountPassword);
+  }
+
+  if (btnCopyAccountPassword) {
+    btnCopyAccountPassword.addEventListener("click", handleCopyAccountPassword);
+  }
+
   if (btnConfirmDeleteAccount) {
     btnConfirmDeleteAccount.addEventListener("click", handleConfirmDeleteAccount);
   }
@@ -6589,7 +6781,9 @@
         const target = personnelAccounts.find((a) => a.id === accId);
         if (!target || busyAccountActionIds.has(accId)) return;
 
-        if (action === "edit-account") {
+        if (action === "reveal-account-password") {
+          openModalEditAccount(accId, { autoRevealPassword: true });
+        } else if (action === "edit-account") {
           openModalEditAccount(accId);
         } else if (action === "toggle-account") {
           busyAccountActionIds.add(accId);

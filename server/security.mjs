@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 export const SESSION_COOKIE_NAME = "portal_local_session";
 export const REMEMBER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 hari
@@ -47,6 +49,70 @@ export function verifyPassword(plainPassword, storedHash) {
     return crypto.timingSafeEqual(actualBuf, expectedBuf);
   } catch (_) {
     return false;
+  }
+}
+
+// ==========================================================================
+// Local Encrypted Password Vault (AES-256-GCM, Strictly Admin Reveal Only)
+// ==========================================================================
+export function loadOrCreateVaultKey(dataDir, envKey = "") {
+  const rawEnv = String(envKey || "").trim();
+  if (rawEnv) {
+    if (/^[0-9a-fA-F]{64}$/.test(rawEnv)) {
+      return Buffer.from(rawEnv, "hex");
+    }
+    return crypto.createHash("sha256").update(rawEnv).digest();
+  }
+
+  fs.mkdirSync(dataDir, { recursive: true });
+  const keyFile = path.join(dataDir, ".vault.key");
+  if (fs.existsSync(keyFile)) {
+    const stored = fs.readFileSync(keyFile, "utf8").trim();
+    if (/^[0-9a-fA-F]{64}$/.test(stored)) {
+      return Buffer.from(stored, "hex");
+    }
+  }
+
+  const freshKey = crypto.randomBytes(32);
+  fs.writeFileSync(keyFile, `${freshKey.toString("hex")}\n`, { encoding: "utf8", mode: 0o600 });
+  return freshKey;
+}
+
+export function encryptStoredPassword(plainPassword, keyBuf) {
+  const password = String(plainPassword ?? "");
+  if (!password || !Buffer.isBuffer(keyBuf) || keyBuf.length !== 32) {
+    return "";
+  }
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", keyBuf, iv);
+  const encrypted = Buffer.concat([cipher.update(password, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `encv1$${iv.toString("hex")}$${authTag.toString("hex")}$${encrypted.toString("hex")}`;
+}
+
+export function decryptStoredPassword(encoded, keyBuf) {
+  const raw = String(encoded ?? "").trim();
+  if (!raw || !Buffer.isBuffer(keyBuf) || keyBuf.length !== 32) {
+    return { ok: false, password: "" };
+  }
+  const parts = raw.split("$");
+  if (parts.length !== 4 || parts[0] !== "encv1") {
+    return { ok: false, password: "" };
+  }
+  const [, ivHex, tagHex, dataHex] = parts;
+  if (!ivHex || !tagHex || !dataHex) {
+    return { ok: false, password: "" };
+  }
+  try {
+    const iv = Buffer.from(ivHex, "hex");
+    const tag = Buffer.from(tagHex, "hex");
+    const encrypted = Buffer.from(dataHex, "hex");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", keyBuf, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    return { ok: true, password: decrypted };
+  } catch (_) {
+    return { ok: false, password: "" };
   }
 }
 

@@ -29,6 +29,7 @@ const SCHEMA_SQL = `
     username TEXT NOT NULL,
     username_key TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL DEFAULT '',
+    password_enc TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -178,6 +179,7 @@ export function openLocalDatabase(dbPath, initialPasswords = {}) {
     }
   };
   ensureColumn("portal_users", "password_hash", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("portal_users", "password_enc", "TEXT NOT NULL DEFAULT ''");
   // Enforce global 1 username = 1 division uniqueness on existing databases when safe
   const dupUsernameRow = db
     .prepare("SELECT username_key FROM portal_users GROUP BY username_key HAVING COUNT(*) > 1 LIMIT 1")
@@ -235,6 +237,7 @@ export function mapUserAccountRow(row) {
     username: String(row.username || ""),
     active: Boolean(row.active),
     has_password: Boolean(row.password_hash),
+    can_reveal_password: Boolean(row.password_enc),
     active_sessions: Number(row.active_sessions || 0),
     last_seen_at: String(row.last_seen_at || ""),
     created_at: String(row.created_at || ""),

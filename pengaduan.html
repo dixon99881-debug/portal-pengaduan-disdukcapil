@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local7" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local8" />
 </head>
 <body>
   <div class="app-layout">
@@ -1767,6 +1767,21 @@
 
           <div class="field">
             <div class="field-label-row">
+              <label>Kata Sandi Terdaftar</label>
+              <span class="optional-tag">Khusus Admin</span>
+            </div>
+            <div class="account-password-vault-box">
+              <code id="edit-account-password-display" class="account-password-value is-masked">••••••••</code>
+              <div class="account-password-vault-actions">
+                <button type="button" id="btn-reveal-account-password" class="btn-secondary btn-sm">Lihat Sandi</button>
+                <button type="button" id="btn-copy-account-password" class="btn-secondary btn-sm" hidden>Salin</button>
+              </div>
+            </div>
+            <span id="edit-account-password-note" class="form-hint">Klik Lihat Sandi untuk mengecek kata sandi akun ini.</span>
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
               <label for="inp-edit-account-password">Reset Kata Sandi</label>
               <span class="optional-tag">Opsional</span>
             </div>
@@ -1835,10 +1850,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local8" defer></script>
-  <script src="js/data.js?v=local8" defer></script>
-  <script src="js/attachments.js?v=local8" defer></script>
-  <script src="js/statistics.js?v=local8" defer></script>
-  <script src="js/pengaduan.js?v=local8" defer></script>
+  <script src="js/device-tracker.js?v=local9" defer></script>
+  <script src="js/data.js?v=local9" defer></script>
+  <script src="js/attachments.js?v=local9" defer></script>
+  <script src="js/statistics.js?v=local9" defer></script>
+  <script src="js/pengaduan.js?v=local9" defer></script>
 </body>
 </html>
