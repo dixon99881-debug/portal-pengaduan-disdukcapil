@@ -5521,9 +5521,22 @@
 
   function getTargetNotifyUnitKey() {
     if (currentRole === "admin") {
-      return inpNotifyUnit ? Data.normalizeRoleKey(inpNotifyUnit.value) : "kadin";
+      return inpNotifyUnit ? Data.normalizeRoleKey(inpNotifyUnit.value) : "admin";
     }
     return isOfficerRole(currentRole) ? currentRole : "";
+  }
+
+  function syncNotifyUnitHint() {
+    if (!notifyUnitHint) return;
+    if (currentRole === "admin") {
+      const selected = getTargetNotifyUnitKey();
+      notifyUnitHint.textContent =
+        selected === "admin"
+          ? "Email pada unit Admin akan menerima notifikasi permintaan bantuan Lupa Akun dari halaman masuk."
+          : "Pilih unit yang akan menerima notifikasi tiket ke email ini.";
+    } else {
+      notifyUnitHint.textContent = `Terkunci sesuai peran aktif Anda (${getNotificationUnitLabel(currentRole)}).`;
+    }
   }
 
   function syncNotifyEmailInputFeedback() {
@@ -5567,17 +5580,12 @@
     if (inpNotifyUnit) {
       if (currentRole === "admin") {
         inpNotifyUnit.disabled = false;
-        if (!inpNotifyUnit.value) inpNotifyUnit.value = "kadin";
-        if (notifyUnitHint) {
-          notifyUnitHint.textContent = "Pilih unit yang akan menerima notifikasi tiket ke email ini.";
-        }
+        if (!inpNotifyUnit.value) inpNotifyUnit.value = "admin";
       } else {
         inpNotifyUnit.value = currentRole;
         inpNotifyUnit.disabled = true;
-        if (notifyUnitHint) {
-          notifyUnitHint.textContent = `Terkunci sesuai peran aktif Anda (${getNotificationUnitLabel(currentRole)}).`;
-        }
       }
+      syncNotifyUnitHint();
     }
 
     if (filterNotifyUnitWrap) {
@@ -7139,6 +7147,7 @@
 
   if (inpNotifyUnit) {
     inpNotifyUnit.addEventListener("change", () => {
+      syncNotifyUnitHint();
       syncNotifyEmailInputFeedback();
     });
   }

@@ -67,7 +67,6 @@
   const captchaInput = document.getElementById("captcha-input");
   const captchaError = document.getElementById("captcha-error");
 
-  const ADMIN_CONTACT_PHONE = "0812-5861-8494";
   const LOGIN_GUARD_STORAGE_KEY = "portal_pengaduan_login_guard";
   const SESSION_STORAGE_KEY = "portal_pengaduan_session";
   const LOGOUT_SIGNAL_STORAGE_KEY = "portal_pengaduan_logout_signal";
@@ -75,9 +74,9 @@
   let authMode = "login"; // 'login' | 'signup'
   let isSubmitting = false;
   let isSigningUp = false;
+  let isSubmittingForgotAccount = false;
   let isLockedOut = false;
   let lockoutTimerId = null;
-  let copyResetTimer = null;
 
   let captchaEnabled = true;
   let captchaId = "";
@@ -106,43 +105,9 @@
 
   function hideBanner({ force = false } = {}) {
     if (isLockedOut && authMode === "login" && !force) return;
-    if (copyResetTimer) {
-      clearTimeout(copyResetTimer);
-      copyResetTimer = null;
-    }
     statusBanner.hidden = true;
     statusBanner.textContent = "";
     statusBanner.classList.remove("is-success", "is-error");
-  }
-
-  function fallbackCopyText(text) {
-    const temp = document.createElement("textarea");
-    temp.value = text;
-    temp.setAttribute("readonly", "");
-    temp.style.position = "fixed";
-    temp.style.top = "-9999px";
-    temp.style.opacity = "0";
-    document.body.appendChild(temp);
-    temp.select();
-    temp.setSelectionRange(0, text.length);
-    let copied = false;
-    try {
-      copied = document.execCommand("copy");
-    } catch (_) {
-      copied = false;
-    }
-    temp.remove();
-    return copied;
-  }
-
-  function copyTextToClipboard(text) {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      return navigator.clipboard.writeText(text).then(
-        () => true,
-        () => fallbackCopyText(text)
-      );
-    }
-    return Promise.resolve(fallbackCopyText(text));
   }
 
   function setPasswordInputVisibility(inputEl, toggleBtnEl, visible, labelShow = "Tampilkan kata sandi", labelHide = "Sembunyikan kata sandi") {
@@ -1349,37 +1314,62 @@
     });
   }
 
-  // Forgot password modal
+  // Forgot account modal (merged Lupa Username + Lupa Kata Sandi -> email Admin)
   const forgotLink = document.getElementById("forgot-link");
   const forgotModal = document.getElementById("forgot-modal");
   const forgotModalClose = document.getElementById("forgot-modal-close");
   const forgotModalDismiss = document.getElementById("forgot-modal-dismiss");
-  const forgotPhoneNumber = document.getElementById("forgot-phone-number");
-  const copyPhoneBtn = document.getElementById("btn-copy-phone");
+  const forgotAccountForm = document.getElementById("forgot-account-form");
+  const inpForgotName = document.getElementById("inp-forgot-name");
+  const forgotNameError = document.getElementById("forgot-name-error");
+  const forgotModalStatus = document.getElementById("forgot-modal-status");
+  const btnSubmitForgotAccount = document.getElementById("btn-submit-forgot-account");
+  const forgotSubmitText = btnSubmitForgotAccount
+    ? btnSubmitForgotAccount.querySelector(".btn-text")
+    : null;
+  const forgotSubmitSpinner = btnSubmitForgotAccount
+    ? btnSubmitForgotAccount.querySelector(".btn-spinner")
+    : null;
 
-  function resetCopyButtonState() {
-    if (copyResetTimer) {
-      clearTimeout(copyResetTimer);
-      copyResetTimer = null;
+  function setForgotModalStatus(message, variant = "info") {
+    if (!forgotModalStatus) return;
+    if (!message) {
+      forgotModalStatus.hidden = true;
+      forgotModalStatus.textContent = "";
+      forgotModalStatus.classList.remove("is-success", "is-error");
+      return;
     }
-    if (!copyPhoneBtn) return;
-    copyPhoneBtn.classList.remove("is-copied");
-    const labelEl = copyPhoneBtn.querySelector(".copy-label");
-    if (labelEl) labelEl.textContent = "Salin";
+    forgotModalStatus.textContent = message;
+    forgotModalStatus.classList.toggle("is-success", variant === "success");
+    forgotModalStatus.classList.toggle("is-error", variant === "error");
+    forgotModalStatus.hidden = false;
   }
 
   function openForgotModal() {
     if (!forgotModal) return;
-    if (forgotPhoneNumber) forgotPhoneNumber.textContent = ADMIN_CONTACT_PHONE;
-    resetCopyButtonState();
+    setForgotModalStatus("");
+    setFieldError(inpForgotName, forgotNameError, "");
+    if (inpForgotName) {
+      const prefill = loginUsernameInput ? loginUsernameInput.value.trim() : "";
+      inpForgotName.value = prefill;
+      inpForgotName.disabled = false;
+    }
+    if (forgotModalDismiss) forgotModalDismiss.textContent = "Batal";
+    if (btnSubmitForgotAccount) btnSubmitForgotAccount.disabled = false;
+    if (forgotSubmitText) forgotSubmitText.textContent = "Kirim ke Admin";
+    if (forgotSubmitSpinner) forgotSubmitSpinner.hidden = true;
+
     forgotModal.hidden = false;
     document.body.classList.add("is-scroll-locked");
-    if (copyPhoneBtn) copyPhoneBtn.focus();
+    if (inpForgotName) {
+      requestAnimationFrame(() => inpForgotName.focus());
+    }
   }
 
   function closeForgotModal() {
     if (!forgotModal || forgotModal.hidden) return;
-    resetCopyButtonState();
+    setForgotModalStatus("");
+    setFieldError(inpForgotName, forgotNameError, "");
     forgotModal.hidden = true;
     document.body.classList.remove("is-scroll-locked");
     if (forgotLink) forgotLink.focus();
@@ -1405,19 +1395,80 @@
     }
   });
 
-  if (copyPhoneBtn) {
-    copyPhoneBtn.addEventListener("click", () => {
-      copyTextToClipboard(ADMIN_CONTACT_PHONE).then((ok) => {
-        if (!ok) return;
-        const labelEl = copyPhoneBtn.querySelector(".copy-label");
-        copyPhoneBtn.classList.add("is-copied");
-        if (labelEl) labelEl.textContent = "Tersalin";
+  if (inpForgotName) {
+    inpForgotName.addEventListener("input", () => {
+      if (forgotNameError && forgotNameError.textContent) {
+        setFieldError(inpForgotName, forgotNameError, "");
+      }
+      if (forgotModalStatus && !forgotModalStatus.hidden && forgotModalStatus.classList.contains("is-error")) {
+        setForgotModalStatus("");
+      }
+    });
+  }
 
-        if (copyResetTimer) clearTimeout(copyResetTimer);
-        copyResetTimer = setTimeout(() => {
-          resetCopyButtonState();
-        }, 2000);
-      });
+  if (forgotAccountForm) {
+    forgotAccountForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (isSubmittingForgotAccount) return;
+
+      const rawName = inpForgotName ? inpForgotName.value : "";
+      const cleanName = String(rawName || "").replace(/\s+/g, " ").trim();
+      if (cleanName.length < 2) {
+        setFieldError(
+          inpForgotName,
+          forgotNameError,
+          "Mohon isi kolom Atas Nama minimal 2 karakter."
+        );
+        if (inpForgotName) inpForgotName.focus();
+        return;
+      }
+
+      setFieldError(inpForgotName, forgotNameError, "");
+      setForgotModalStatus("");
+      isSubmittingForgotAccount = true;
+      if (inpForgotName) inpForgotName.disabled = true;
+      if (btnSubmitForgotAccount) btnSubmitForgotAccount.disabled = true;
+      if (forgotSubmitText) forgotSubmitText.textContent = "Mengirim...";
+      if (forgotSubmitSpinner) forgotSubmitSpinner.hidden = false;
+
+      try {
+        const result =
+          window.PortalData && typeof window.PortalData.submitForgotAccountRequest === "function"
+            ? await window.PortalData.submitForgotAccountRequest(cleanName)
+            : { ok: false, reason: "network_error", message: "Layanan Lupa Akun belum siap." };
+
+        if (!result.ok) {
+          if (result.reason === "invalid_name") {
+            setFieldError(inpForgotName, forgotNameError, result.message);
+            if (inpForgotName) inpForgotName.focus();
+          } else {
+            setForgotModalStatus(
+              result.message || "Gagal mengirim permintaan bantuan Lupa Akun.",
+              "error"
+            );
+          }
+          return;
+        }
+
+        if (inpForgotName) inpForgotName.value = "";
+        if (forgotModalDismiss) forgotModalDismiss.textContent = "Tutup";
+        setForgotModalStatus(
+          result.message ||
+            `Permintaan bantuan lupa akun atas nama "${cleanName}" telah dikirim ke email Administrator.`,
+          "success"
+        );
+      } catch (_) {
+        setForgotModalStatus(
+          "Terjadi kendala koneksi ke server lokal. Silakan coba lagi.",
+          "error"
+        );
+      } finally {
+        isSubmittingForgotAccount = false;
+        if (inpForgotName) inpForgotName.disabled = false;
+        if (btnSubmitForgotAccount) btnSubmitForgotAccount.disabled = false;
+        if (forgotSubmitText) forgotSubmitText.textContent = "Kirim ke Admin";
+        if (forgotSubmitSpinner) forgotSubmitSpinner.hidden = true;
+      }
     });
   }
 

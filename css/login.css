@@ -641,7 +641,20 @@ body {
   padding: 12px 18px 14px;
   border-top: 1px solid var(--border-subtle);
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
+}
+
+.forgot-modal-status {
+  margin-bottom: 0;
+}
+
+.forgot-submit-btn {
+  width: auto;
+  height: 34px;
+  padding: 0 14px;
+  font-size: 0.8125rem;
 }
 
 .forgot-phone {

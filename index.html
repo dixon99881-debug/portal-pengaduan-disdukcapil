@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/login.css?v=local4" />
+  <link rel="stylesheet" href="css/login.css?v=local5" />
 </head>
 <body>
   <main class="container">
@@ -162,7 +162,7 @@
         <div class="field">
           <div class="label-row">
             <label for="password">Kata sandi</label>
-            <a href="#forgot" class="link-muted" id="forgot-link">Lupa kata sandi?</a>
+            <a href="#forgot" class="link-muted" id="forgot-link">Lupa akun?</a>
           </div>
           <div class="input-wrapper">
             <input
@@ -455,7 +455,7 @@
   <div id="forgot-modal" class="forgot-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="forgot-modal-title">
     <div class="forgot-modal-card">
       <div class="forgot-modal-header">
-        <h2 id="forgot-modal-title" class="forgot-modal-title">Lupa Kata Sandi</h2>
+        <h2 id="forgot-modal-title" class="forgot-modal-title">Lupa Akun</h2>
         <button type="button" id="forgot-modal-close" class="forgot-modal-close" aria-label="Tutup dialog">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -464,31 +464,40 @@
         </button>
       </div>
 
-      <div class="forgot-modal-body">
-        <p class="forgot-contact-text">Jika Anda lupa kata sandi akun, silakan hubungi pihak administrator melalui nomor berikut untuk mengatur ulang kata sandi Anda.</p>
-        <div class="forgot-contact-row">
-          <span id="forgot-phone-number" class="forgot-phone">0812-5861-8494</span>
-          <button type="button" id="btn-copy-phone" class="btn-copy-phone" aria-label="Salin nomor telepon 0812-5861-8494">
-            <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-            </svg>
-            <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            <span class="copy-label">Salin</span>
+      <form id="forgot-account-form" novalidate>
+        <div class="forgot-modal-body">
+          <p class="forgot-contact-text">Lupa nama (username) atau kata sandi akun Anda? Isi kolom <strong>Atas Nama</strong> di bawah ini untuk mengirim notifikasi permintaan bantuan ke email Administrator.</p>
+
+          <div id="forgot-modal-status" class="status-banner forgot-modal-status" role="alert" aria-live="polite" hidden></div>
+
+          <div class="field">
+            <label for="inp-forgot-name">Atas Nama</label>
+            <input
+              type="text"
+              id="inp-forgot-name"
+              name="forgotName"
+              maxlength="100"
+              autocomplete="name"
+              placeholder="Contoh: Budi Santoso"
+              required
+            />
+            <span class="field-error" id="forgot-name-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="forgot-modal-footer">
+          <button type="button" id="forgot-modal-dismiss" class="btn-secondary btn-sm">Batal</button>
+          <button type="submit" id="btn-submit-forgot-account" class="btn-primary btn-sm forgot-submit-btn">
+            <span class="btn-text">Kirim ke Admin</span>
+            <span class="btn-spinner" aria-hidden="true" hidden></span>
           </button>
         </div>
-      </div>
-
-      <div class="forgot-modal-footer">
-        <button type="button" id="forgot-modal-dismiss" class="btn-secondary btn-sm">Tutup</button>
-      </div>
+      </form>
     </div>
   </div>
 
-  <script src="js/device-tracker.js?v=local6" defer></script>
-  <script src="js/data.js?v=local6" defer></script>
-  <script src="js/auth.js?v=local6" defer></script>
+  <script src="js/device-tracker.js?v=local7" defer></script>
+  <script src="js/data.js?v=local7" defer></script>
+  <script src="js/auth.js?v=local7" defer></script>
 </body>
 </html>

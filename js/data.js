@@ -57,6 +57,12 @@
 
   const NOTIFICATION_UNITS = [
     {
+      key: "admin",
+      label: "Admin",
+      handlerTitle: "Administrator",
+      description: "Menerima notifikasi email permintaan bantuan Lupa Akun dari petugas"
+    },
+    {
       key: "kabid",
       label: "Kabid",
       handlerTitle: "Kabid",
@@ -1967,6 +1973,66 @@
     }
   }
 
+  async function submitForgotAccountRequest(requesterName) {
+    const cleanName = String(requesterName ?? "")
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 100);
+    if (cleanName.length < 2) {
+      return {
+        ok: false,
+        reason: "invalid_name",
+        message: "Mohon isi kolom Atas Nama minimal 2 karakter."
+      };
+    }
+
+    let apiRes;
+    try {
+      apiRes = await fetch("/api/forgot-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ name: cleanName })
+      });
+    } catch (_) {
+      return {
+        ok: false,
+        reason: "network_error",
+        message: "Tidak dapat terhubung ke server host lokal. Pastikan server aktif."
+      };
+    }
+
+    const contentType = String(apiRes.headers.get("content-type") || "").toLowerCase();
+    const apiData = contentType.includes("application/json")
+      ? await apiRes.json().catch(() => null)
+      : null;
+
+    if (!apiData) {
+      return {
+        ok: false,
+        reason: "api_unavailable",
+        message: "Layanan Lupa Akun (/api/forgot-account) tidak tersedia."
+      };
+    }
+
+    if (!apiRes.ok || !apiData.ok) {
+      return {
+        ok: false,
+        reason: String(apiData.reason || "failed"),
+        message: String(apiData.message || "Gagal mengirim permintaan bantuan Lupa Akun.")
+      };
+    }
+
+    return {
+      ok: true,
+      sentCount: Number(apiData.sentCount || 0),
+      message:
+        String(apiData.message || "") ||
+        `Permintaan bantuan lupa akun atas nama "${cleanName}" telah dikirim ke email Administrator.`
+    };
+  }
+
   async function attemptSignup(role, username, { password = "", captchaId = "", captchaAnswer = "" } = {}) {
     const normalizedRole = normalizeRoleKey(role);
     if (!ROLE_META[normalizedRole] || normalizedRole === "admin") {
@@ -2285,6 +2351,7 @@
     getLoginGuardStatus,
     syncServerLoginGuard,
     fetchSignupQuotas,
+    submitForgotAccountRequest,
     attemptSignup,
     attemptLogin,
     resetLoginGuard,

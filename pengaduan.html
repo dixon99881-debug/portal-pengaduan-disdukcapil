@@ -960,7 +960,7 @@
               <div class="panel-header">
                 <div class="panel-title-group">
                   <h2 class="panel-title">Daftarkan Email Penerima</h2>
-                  <p class="panel-subtitle">Email terdaftar akan menerima notifikasi otomatis saat ada tiket masuk ke unit tujuan</p>
+                  <p class="panel-subtitle">Email terdaftar akan menerima notifikasi otomatis sesuai unit tujuan (termasuk notifikasi Lupa Akun untuk unit Admin)</p>
                 </div>
               </div>
 
@@ -969,6 +969,7 @@
                   <div class="field">
                     <label for="inp-notify-unit">Unit Tujuan</label>
                     <select id="inp-notify-unit" required>
+                      <option value="admin">Admin (Notifikasi Lupa Akun)</option>
                       <option value="kabid">Kabid</option>
                       <option value="sekretaris">Sekretaris Dinas</option>
                       <option value="kadin">Kepala Dinas</option>
@@ -1017,9 +1018,10 @@
                 </div>
               </div>
               <ul class="notes-list">
-                <li><strong>Satu email untuk satu unit:</strong> setelah didaftarkan ke suatu unit (misalnya Kepala Dinas), email yang sama tidak dapat didaftarkan ke unit lain.</li>
+                <li><strong>Satu email untuk satu unit:</strong> setelah didaftarkan ke suatu unit (misalnya Admin atau Kepala Dinas), email yang sama tidak dapat didaftarkan ke unit lain.</li>
                 <li>Jika ingin memindahkan email ke unit lain, hapus terlebih dahulu email tersebut dari unit sebelumnya.</li>
-                <li>Notifikasi email dikirim otomatis saat ada <strong>tiket baru</strong>, <strong>eskalasi</strong>, atau <strong>sanggahan</strong> yang diarahkan ke unit terkait.</li>
+                <li>Unit <strong>Admin</strong> menerima notifikasi otomatis setiap kali ada petugas yang mengirim permintaan <strong>Lupa Akun</strong> dari halaman masuk.</li>
+                <li>Unit <strong>Kabid, Sekretaris Dinas, dan Kepala Dinas</strong> menerima notifikasi otomatis saat ada <strong>tiket baru</strong>, <strong>eskalasi</strong>, atau <strong>sanggahan</strong> yang diarahkan ke unit terkait.</li>
                 <li>Gunakan tombol <strong>Tes Email</strong> pada daftar di bawah untuk memastikan email masuk ke kotak masuk Anda.</li>
               </ul>
             </aside>
@@ -1039,6 +1041,7 @@
                 <div id="filter-notify-unit-wrap" class="field filter-select-field" hidden>
                   <select id="filter-notify-unit" aria-label="Filter unit penerima">
                     <option value="all">Semua Unit</option>
+                    <option value="admin">Admin</option>
                     <option value="kabid">Kabid</option>
                     <option value="sekretaris">Sekretaris Dinas</option>
                     <option value="kadin">Kepala Dinas</option>
@@ -1850,10 +1853,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local9" defer></script>
-  <script src="js/data.js?v=local9" defer></script>
-  <script src="js/attachments.js?v=local9" defer></script>
-  <script src="js/statistics.js?v=local9" defer></script>
-  <script src="js/pengaduan.js?v=local9" defer></script>
+  <script src="js/device-tracker.js?v=local10" defer></script>
+  <script src="js/data.js?v=local10" defer></script>
+  <script src="js/attachments.js?v=local10" defer></script>
+  <script src="js/statistics.js?v=local10" defer></script>
+  <script src="js/pengaduan.js?v=local10" defer></script>
 </body>
 </html>

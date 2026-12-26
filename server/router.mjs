@@ -55,6 +55,12 @@ const ROLE_META = Object.freeze({
 });
 
 const UNIT_META = Object.freeze({
+  admin: {
+    key: "admin",
+    label: "Admin",
+    handlerTitle: "Administrator",
+    desc: "Menerima notifikasi permintaan bantuan Lupa Akun dari halaman masuk"
+  },
   kabid: {
     key: "kabid",
     label: "Kabid",
@@ -131,6 +137,7 @@ const USERNAME_ALLOWED_RE = /^[\p{L}\p{N}\s.,'_-]+$/u;
 
 const captchaRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40 });
 const signupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 20 });
+const forgotAccountRateLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 6 });
 const deviceRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 120 });
 
 function validateAccountUsername(raw) {
@@ -519,6 +526,43 @@ function buildTestEmailContent({ recipientRow, unitMeta, portalUrl }) {
   return { subject, text, html };
 }
 
+function buildForgotAccountEmailContent({ requesterName, matchedAccount, portalUrl }) {
+  const sentAt = new Date().toLocaleString("id-ID", {
+    timeZone: "Asia/Pontianak",
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+  const dashboardUrl = portalUrl ? `${portalUrl}/pengaduan.html` : "";
+  const matchNoteText = matchedAccount
+    ? `Akun cocok ditemukan : ${matchedAccount.username} (Divisi ${matchedAccount.roleLabel} · Status ${matchedAccount.active ? "Aktif" : "Nonaktif"})`
+    : "Kecocokan otomatis   : Tidak ditemukan nama persis di daftar akun — silakan periksa di menu Peran & Akun.";
+
+  const matchNoteHtml = matchedAccount
+    ? `<strong>${escapeHtml(matchedAccount.username)}</strong> (Divisi ${escapeHtml(matchedAccount.roleLabel)} · Status ${matchedAccount.active ? "Aktif" : "Nonaktif"})`
+    : "Tidak ditemukan nama persis di daftar akun — silakan periksa secara manual di menu <strong>Peran &amp; Akun</strong>.";
+
+  const subject = `[Lupa Akun] Permintaan Bantuan Akun — ${requesterName}`;
+  const text = [
+    "SISTEM PENGADUAN DISDUKCAPIL KOTA PONTIANAK",
+    "PERMINTAAN BANTUAN LUPA AKUN",
+    "",
+    "Yth. Administrator,",
+    "Ada petugas yang mengajukan permintaan bantuan Lupa Akun dari halaman masuk.",
+    "",
+    `Atas Nama            : ${requesterName}`,
+    `Waktu Pengajuan      : ${sentAt} WIB`,
+    matchNoteText,
+    "",
+    "Tindak Lanjut:",
+    "Silakan buka menu Peran & Akun di Portal Pengaduan, lalu gunakan tombol Cek Sandi atau Reset Kata Sandi untuk membantu petugas tersebut.",
+    ...(dashboardUrl ? ["", `Buka Portal Pengaduan: ${dashboardUrl}`] : [])
+  ].join("\n");
+
+  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:20px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;text-transform:uppercase;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:18px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#b45309;background:#fffbeb;">PERMINTAAN BANTUAN LUPA AKUN</span><h2 style="margin:14px 0 6px;font-size:16px;">Yth. Administrator</h2><p style="margin:0 0 16px;font-size:14px;color:#334155;">Ada petugas yang mengajukan permintaan bantuan <strong>Lupa Akun</strong> (lupa username atau kata sandi) melalui halaman masuk.</p><div style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:14px;line-height:1.6;"><div><strong>Atas Nama:</strong> ${escapeHtml(requesterName)}</div><div><strong>Waktu Pengajuan:</strong> ${escapeHtml(sentAt)} WIB</div><div><strong>Pencocokan Sistem:</strong> ${matchNoteHtml}</div></div><p style="margin:16px 0 0;font-size:13px;color:#475569;">Silakan buka menu <strong>Peran &amp; Akun</strong> di Portal Pengaduan, lalu gunakan tombol <strong>Cek Sandi</strong> atau <strong>Reset Kata Sandi</strong> untuk membantu petugas tersebut.${dashboardUrl ? `<br/><a href="${escapeHtml(dashboardUrl)}" style="color:#2563eb;">Buka Portal Pengaduan</a>` : ""}</p></div></div></body></html>`;
+
+  return { subject, text, html };
+}
+
 // ==========================================================================
 // Main API Router Factory
 // ==========================================================================
@@ -757,6 +801,114 @@ export function createApiRouter({ db, config }) {
       });
 
       return jsonResponse({ ok: true, roles });
+    }
+
+    // ----------------------------------------------------------------------
+    // 3C. Forgot Account Notification to Admin Email (Public, Rate-Limited)
+    // ----------------------------------------------------------------------
+    if (pathname === "/api/forgot-account" && method === "POST") {
+      if (!forgotAccountRateLimiter(clientIp)) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "rate_limited",
+            message: "Terlalu banyak permintaan Lupa Akun. Silakan coba lagi beberapa menit lagi."
+          },
+          429
+        );
+      }
+
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok || !parsed.data) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_request", message: "Permintaan tidak valid." },
+          400
+        );
+      }
+
+      const requesterName = cleanText(parsed.data.name ?? parsed.data.atasNama ?? "", 100);
+      if (requesterName.length < 2) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "invalid_name",
+            message: "Mohon isi kolom Atas Nama minimal 2 karakter."
+          },
+          400
+        );
+      }
+
+      const adminRecipients = db
+        .prepare(
+          "SELECT id, email, recipient_name FROM unit_notification_emails WHERE unit_role = 'admin' AND active = 1 ORDER BY id ASC"
+        )
+        .all();
+
+      if (adminRecipients.length === 0) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "no_admin_email",
+            message:
+              "Belum ada email Administrator yang terdaftar dan aktif. Silakan hubungi Administrator kantor secara langsung."
+          },
+          503
+        );
+      }
+
+      const providerConfig = getEmailProviderConfig();
+      if (!providerConfig.configured) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "email_not_configured",
+            message:
+              "Layanan pengiriman email server belum aktif. Silakan hubungi Administrator kantor secara langsung."
+          },
+          503
+        );
+      }
+
+      // Check internal account match purely to assist Admin inside the email (never returned to caller)
+      const matchedRow = db
+        .prepare("SELECT role, username, active FROM portal_users WHERE username_key = ?")
+        .get(requesterName.toLowerCase());
+      const matchedAccount = matchedRow
+        ? {
+            role: normalizeRoleKey(matchedRow.role),
+            roleLabel:
+              (ROLE_META[normalizeRoleKey(matchedRow.role)] &&
+                ROLE_META[normalizeRoleKey(matchedRow.role)].badge) ||
+              matchedRow.role,
+            username: String(matchedRow.username || ""),
+            active: Boolean(matchedRow.active)
+          }
+        : null;
+
+      const portalUrl = resolvePortalBaseUrl(request);
+      const msg = buildForgotAccountEmailContent({ requesterName, matchedAccount, portalUrl });
+      const result = await sendNotificationEmails(
+        adminRecipients.map((r) => ({ email: r.email, name: r.recipient_name })),
+        msg
+      );
+
+      if (result.sent.length === 0) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "delivery_failed",
+            message:
+              "Gagal mengirim notifikasi email ke Administrator. Silakan coba lagi sebentar lagi atau hubungi Administrator secara langsung."
+          },
+          502
+        );
+      }
+
+      return jsonResponse({
+        ok: true,
+        sentCount: result.sent.length,
+        message: `Permintaan bantuan lupa akun atas nama "${requesterName}" telah dikirim ke email Administrator.`
+      });
     }
 
     // ----------------------------------------------------------------------
