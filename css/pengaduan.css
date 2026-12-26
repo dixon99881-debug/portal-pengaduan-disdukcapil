@@ -4840,6 +4840,12 @@
   color: #93c5fd;
 }
 
+.account-count-link.is-quota-full {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fcd34d;
+}
+
 .account-count-online {
   display: inline-flex;
   align-items: center;

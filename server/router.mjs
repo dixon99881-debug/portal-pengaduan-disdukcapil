@@ -119,6 +119,11 @@ const ALLOWED_PAGES = new Set([
 const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SIGNUP_ROLES = new Set(["petugas", "kabid", "sekretaris", "kadin"]);
+const ROLE_ACCOUNT_LIMITS = Object.freeze({
+  kabid: 3,
+  sekretaris: 1,
+  kadin: 1
+});
 const USERNAME_ALLOWED_RE = /^[\p{L}\p{N}\s.,'_-]+$/u;
 
 const captchaRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40 });
@@ -608,6 +613,32 @@ export function createApiRouter({ db, config }) {
     return { ok: true, auth };
   }
 
+  function checkRoleAccountLimit(roleKey, { excludeUserId = null, forAdmin = false } = {}) {
+    const limit = ROLE_ACCOUNT_LIMITS[roleKey] ?? null;
+    if (limit === null) {
+      return { ok: true, limit: null, count: 0 };
+    }
+    const row = excludeUserId
+      ? db
+          .prepare("SELECT COUNT(*) AS cnt FROM portal_users WHERE role = ? AND id != ?")
+          .get(roleKey, excludeUserId)
+      : db.prepare("SELECT COUNT(*) AS cnt FROM portal_users WHERE role = ?").get(roleKey);
+    const count = Number(row?.cnt || 0);
+    if (count >= limit) {
+      const roleLabel = (ROLE_META[roleKey] && ROLE_META[roleKey].badge) || roleKey;
+      const suffix = forAdmin
+        ? "Hapus atau pindahkan akun yang ada terlebih dahulu."
+        : "Hubungi Administrator jika perlu mengganti akun.";
+      return {
+        ok: false,
+        limit,
+        count,
+        message: `Kuota akun untuk divisi ${roleLabel} sudah penuh (maksimal ${limit} akun). ${suffix}`
+      };
+    }
+    return { ok: true, limit, count };
+  }
+
   async function readJsonBody(request) {
     try {
       const text = await request.text();
@@ -690,6 +721,37 @@ export function createApiRouter({ db, config }) {
         ok: true,
         guard: getServerLoginGuardStatus(db, clientIp)
       });
+    }
+
+    // ----------------------------------------------------------------------
+    // 3B. Division Account Quota Summary (Safe Aggregate Counts Only)
+    // ----------------------------------------------------------------------
+    if (pathname === "/api/signup-quotas" && method === "GET") {
+      const roleRows = db.prepare("SELECT role, active FROM portal_roles").all();
+      const activeMap = new Map();
+      roleRows.forEach((r) => activeMap.set(normalizeRoleKey(r.role), Boolean(r.active)));
+
+      const countRows = db
+        .prepare("SELECT role, COUNT(*) AS cnt FROM portal_users GROUP BY role")
+        .all();
+      const countMap = new Map();
+      countRows.forEach((r) => countMap.set(normalizeRoleKey(r.role), Number(r.cnt || 0)));
+
+      const roles = ["petugas", "kabid", "sekretaris", "kadin"].map((rk) => {
+        const count = countMap.get(rk) || 0;
+        const limit = ROLE_ACCOUNT_LIMITS[rk] ?? null;
+        const roleActive = activeMap.has(rk) ? activeMap.get(rk) : true;
+        return {
+          role: rk,
+          label: ROLE_META[rk].badge,
+          count,
+          limit,
+          isFull: limit !== null && count >= limit,
+          roleActive
+        };
+      });
+
+      return jsonResponse({ ok: true, roles });
     }
 
     // ----------------------------------------------------------------------
@@ -785,6 +847,21 @@ export function createApiRouter({ db, config }) {
             existingRole: existingRoleKey,
             existingRoleLabel,
             message
+          },
+          409
+        );
+      }
+
+      const limitCheck = checkRoleAccountLimit(roleKey, { forAdmin: false });
+      if (!limitCheck.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "role_limit_reached",
+            role: roleKey,
+            limit: limitCheck.limit,
+            currentCount: limitCheck.count,
+            message: limitCheck.message
           },
           409
         );
@@ -1500,6 +1577,22 @@ export function createApiRouter({ db, config }) {
           409
         );
       }
+
+      const limitCheck = checkRoleAccountLimit(roleKey, { forAdmin: true });
+      if (!limitCheck.ok) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "role_limit_reached",
+            role: roleKey,
+            limit: limitCheck.limit,
+            currentCount: limitCheck.count,
+            message: limitCheck.message
+          },
+          409
+        );
+      }
+
       const nowIso = new Date().toISOString();
       const passwordHash = hashPassword(passwordCheck.password);
       const info = db
@@ -1646,6 +1739,26 @@ export function createApiRouter({ db, config }) {
           },
           409
         );
+      }
+
+      if (nextRole !== existing.role) {
+        const limitCheck = checkRoleAccountLimit(nextRole, {
+          excludeUserId: numericId,
+          forAdmin: true
+        });
+        if (!limitCheck.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "role_limit_reached",
+              role: nextRole,
+              limit: limitCheck.limit,
+              currentCount: limitCheck.count,
+              message: limitCheck.message
+            },
+            409
+          );
+        }
       }
 
       db.prepare(

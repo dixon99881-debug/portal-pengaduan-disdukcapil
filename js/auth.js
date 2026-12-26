@@ -82,6 +82,7 @@
   let captchaEnabled = true;
   let captchaId = "";
   let isLoadingCaptcha = false;
+  const signupQuotasMap = new Map();
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -343,6 +344,52 @@
     }
   }
 
+  function applySignupQuotasUI() {
+    if (!signupForm) return;
+    signupRoleCards.forEach((card) => {
+      const radio = card.querySelector('input[name="signup_role"]');
+      const quotaEl = card.querySelector("[data-signup-quota]");
+      if (!radio) return;
+      const roleKey = radio.value;
+      const info = signupQuotasMap.get(roleKey);
+      if (!info) return;
+
+      const unavailable = info.isFull || !info.roleActive;
+      radio.disabled = unavailable;
+      card.classList.toggle("is-quota-full", unavailable);
+
+      if (unavailable && radio.checked) {
+        radio.checked = false;
+      }
+
+      if (quotaEl) {
+        if (!info.roleActive) {
+          quotaEl.textContent = "Divisi nonaktif";
+        } else if (info.limit !== null) {
+          quotaEl.textContent = info.isFull
+            ? `Penuh (${info.count}/${info.limit})`
+            : `${info.count}/${info.limit} akun`;
+        } else {
+          quotaEl.textContent = `${info.count} akun terdaftar`;
+        }
+      }
+    });
+    syncSignupRoleSelection();
+  }
+
+  async function loadSignupQuotas() {
+    if (!window.PortalData || typeof window.PortalData.fetchSignupQuotas !== "function") {
+      return;
+    }
+    const list = await window.PortalData.fetchSignupQuotas();
+    if (!Array.isArray(list) || list.length === 0) return;
+    signupQuotasMap.clear();
+    list.forEach((item) => {
+      signupQuotasMap.set(item.role, item);
+    });
+    applySignupQuotasUI();
+  }
+
   function syncSignupRoleSelection() {
     signupRoleCards.forEach((card) => {
       const radio = card.querySelector('input[name="signup_role"]');
@@ -401,13 +448,14 @@
       setCaptchaDisabled(false);
       if (prefillRole && prefillRole !== "admin") {
         signupRoleRadios.forEach((r) => {
-          r.checked = r.value === prefillRole;
+          r.checked = !r.disabled && r.value === prefillRole;
         });
       }
       if (prefillUsername && signupUsernameInput) {
         signupUsernameInput.value = prefillUsername;
       }
       syncSignupRoleSelection();
+      loadSignupQuotas();
       if (captchaEnabled && !hasSession) {
         loadLocalCaptcha({ clearInput: true });
       }
@@ -772,6 +820,24 @@
 
   signupRoleCards.forEach((card) => {
     card.addEventListener("click", (event) => {
+      const radio = card.querySelector('input[name="signup_role"]');
+      if (radio && radio.disabled) {
+        const info = signupQuotasMap.get(radio.value);
+        if (info && !info.roleActive) {
+          setRoleError(
+            `Pendaftaran untuk divisi ${getRoleBadge(radio.value)} sedang dinonaktifkan oleh Administrator.`,
+            signupRoleGrid,
+            signupRoleError
+          );
+        } else if (info && info.isFull) {
+          setRoleError(
+            `Kuota akun untuk divisi ${getRoleBadge(radio.value)} sudah penuh (maksimal ${info.limit} akun).`,
+            signupRoleGrid,
+            signupRoleError
+          );
+        }
+        return;
+      }
       if (event.target.tagName === "INPUT" || event.detail === 0) return;
       if (signupUsernameInput && !signupUsernameInput.value) {
         requestAnimationFrame(() => signupUsernameInput.focus({ preventScroll: true }));
@@ -1103,6 +1169,7 @@
       hideBanner({ force: true });
 
       const selectedRole = getSelectedSignupRole();
+      const quotaInfo = selectedRole ? signupQuotasMap.get(selectedRole) : null;
       const usernameValue = signupUsernameInput ? signupUsernameInput.value.trim() : "";
       const signupPassVal = signupPasswordInput ? signupPasswordInput.value : "";
       const signupPassConfirmVal = signupPasswordConfirmInput
@@ -1110,7 +1177,10 @@
         : "";
       const captchaAnswer = captchaInput ? captchaInput.value.trim().toUpperCase() : "";
 
-      const rMsg = selectedRole ? "" : "Silakan pilih divisi/peran terlebih dahulu.";
+      let rMsg = selectedRole ? "" : "Silakan pilih divisi/peran terlebih dahulu.";
+      if (!rMsg && quotaInfo && quotaInfo.isFull) {
+        rMsg = `Kuota akun untuk divisi ${getRoleBadge(selectedRole)} sudah penuh (maksimal ${quotaInfo.limit} akun).`;
+      }
       const uMsg = validateUsername(usernameValue);
       const pMsg = validateSignupPassword(signupPassVal);
       const pcMsg = pMsg ? "" : validateSignupPasswordConfirm(signupPassVal, signupPassConfirmVal);
@@ -1228,12 +1298,22 @@
             return;
           }
 
+          if (result.reason === "role_limit_reached") {
+            loadSignupQuotas();
+            showBanner(
+              result.message || `Kuota akun untuk divisi ${getRoleBadge(selectedRole)} sudah penuh.`,
+              "error"
+            );
+            return;
+          }
+
           showBanner(result.message || "Gagal mendaftarkan akun. Silakan coba lagi.", "error");
           return;
         }
 
         const registeredName = (result.user && result.user.username) || usernameValue;
         const roleLabel = result.roleLabel || getRoleBadge(selectedRole);
+        loadSignupQuotas();
 
         if (signupUsernameInput) signupUsernameInput.value = "";
         if (signupPasswordInput) signupPasswordInput.value = "";

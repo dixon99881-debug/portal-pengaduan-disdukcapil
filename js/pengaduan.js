@@ -2509,6 +2509,64 @@
     return row ? Boolean(row.active) : true;
   }
 
+  function getDivisionQuotaInfo(roleKey, excludeAccountId = null) {
+    const limits = Data.ROLE_ACCOUNT_LIMITS || { kabid: 3, sekretaris: 1, kadin: 1 };
+    const limit = Object.prototype.hasOwnProperty.call(limits, roleKey)
+      ? Number(limits[roleKey])
+      : null;
+    const count = personnelAccounts.filter(
+      (a) => a.role === roleKey && (excludeAccountId === null || a.id !== excludeAccountId)
+    ).length;
+    return {
+      count,
+      limit,
+      isFull: limit !== null && count >= limit
+    };
+  }
+
+  function syncAdminAccountRoleSelects(editAccount = null) {
+    const roleDefs = [
+      { value: "petugas", label: "Petugas Loket" },
+      { value: "kabid", label: "Kabid" },
+      { value: "sekretaris", label: "Sekretaris Dinas" },
+      { value: "kadin", label: "Kepala Dinas" }
+    ];
+
+    if (inpAccountRole) {
+      Array.from(inpAccountRole.options).forEach((opt) => {
+        const def = roleDefs.find((d) => d.value === opt.value);
+        if (!def) return;
+        const info = getDivisionQuotaInfo(def.value);
+        if (info.limit !== null) {
+          opt.textContent = info.isFull
+            ? `${def.label} (${info.count}/${info.limit} · Penuh)`
+            : `${def.label} (${info.count}/${info.limit})`;
+        } else {
+          opt.textContent = `${def.label} (${info.count} akun)`;
+        }
+      });
+    }
+
+    if (inpEditAccountRole && editAccount) {
+      Array.from(inpEditAccountRole.options).forEach((opt) => {
+        const def = roleDefs.find((d) => d.value === opt.value);
+        if (!def) return;
+        const isCurrentRole = def.value === editAccount.role;
+        const info = getDivisionQuotaInfo(def.value, isCurrentRole ? null : editAccount.id);
+        if (info.limit !== null) {
+          const fullForMove = !isCurrentRole && info.isFull;
+          opt.disabled = fullForMove;
+          opt.textContent = fullForMove
+            ? `${def.label} (${info.count}/${info.limit} · Penuh)`
+            : `${def.label} (${info.count}/${info.limit})`;
+        } else {
+          opt.disabled = false;
+          opt.textContent = def.label;
+        }
+      });
+    }
+  }
+
   async function loadPersonnelAccounts({ silent = false } = {}) {
     if (currentRole !== "admin" || typeof Data.fetchAccounts !== "function" || isRefreshingAccounts) {
       return false;
@@ -2688,14 +2746,19 @@
           let accountCountHtml = `<span class="cell-secondary">Akun Admin</span>`;
           if (u.role !== "admin") {
             const roleAccounts = personnelAccounts.filter((a) => a.role === u.role);
+            const quota = getDivisionQuotaInfo(u.role);
             const onlineInRole = roleAccounts.filter((a) => a.activeSessions > 0).length;
             const onlineBadge =
               onlineInRole > 0
                 ? `<span class="account-count-online"><span class="live-dot-sm" aria-hidden="true"></span>${onlineInRole} online</span>`
                 : "";
+            const countLabel =
+              quota.limit !== null
+                ? `${roleAccounts.length} / ${quota.limit} akun${quota.isFull ? " · Penuh" : ""}`
+                : `${roleAccounts.length} akun`;
             accountCountHtml = `
-              <button type="button" class="account-count-link" data-action="filter-accounts-by-role" data-role="${Data.escapeHtml(u.role)}" title="Filter daftar personel untuk divisi ${Data.escapeHtml(roleLabel)}">
-                <span>${roleAccounts.length} akun</span>
+              <button type="button" class="account-count-link ${quota.isFull ? "is-quota-full" : ""}" data-action="filter-accounts-by-role" data-role="${Data.escapeHtml(u.role)}" title="Filter daftar personel untuk divisi ${Data.escapeHtml(roleLabel)}">
+                <span>${Data.escapeHtml(countLabel)}</span>
                 ${onlineBadge}
               </button>
             `;
@@ -2721,6 +2784,7 @@
         .join("");
     }
 
+    syncAdminAccountRoleSelects();
     renderPersonnelAccountsTable();
   }
 
@@ -4668,6 +4732,7 @@
 
     if (editAccountId) editAccountId.value = String(acc.id);
     if (inpEditAccountUsername) inpEditAccountUsername.value = acc.username || "";
+    syncAdminAccountRoleSelects(acc);
     if (inpEditAccountRole) inpEditAccountRole.value = acc.role || "petugas";
     if (inpEditAccountActive) inpEditAccountActive.value = acc.active ? "true" : "false";
     if (inpEditAccountPassword) inpEditAccountPassword.value = "";
@@ -4718,6 +4783,17 @@
     if (!allowedRoles.includes(nextRole)) {
       setEditAccountError("Pilih divisi yang valid (bukan Admin).");
       return;
+    }
+
+    if (nextRole !== existing.role) {
+      const targetQuota = getDivisionQuotaInfo(nextRole, accId);
+      if (targetQuota.isFull) {
+        const targetLabel = (Data.ROLE_META[nextRole] && Data.ROLE_META[nextRole].badge) || nextRole;
+        setEditAccountError(
+          `Kuota akun untuk divisi ${targetLabel} sudah penuh (maksimal ${targetQuota.limit} akun). Hapus atau pindahkan akun lama terlebih dahulu.`
+        );
+        return;
+      }
     }
 
     const nextActive = inpEditAccountActive ? inpEditAccountActive.value === "true" : existing.active;
@@ -6461,6 +6537,16 @@
           if (inpAccountPassword) inpAccountPassword.focus();
           return;
         }
+      }
+
+      const roleQuota = getDivisionQuotaInfo(roleVal);
+      if (roleQuota.isFull) {
+        const roleLabel = (Data.ROLE_META[roleVal] && Data.ROLE_META[roleVal].badge) || roleVal;
+        showToast(
+          `Kuota akun divisi ${roleLabel} sudah penuh (maksimal ${roleQuota.limit} akun). Hapus atau pindahkan akun yang ada terlebih dahulu.`,
+          "error"
+        );
+        return;
       }
 
       isAddingAccount = true;

@@ -5,6 +5,12 @@
     logoutSignal: "portal_pengaduan_logout_signal"
   };
 
+  const ROLE_ACCOUNT_LIMITS = Object.freeze({
+    kabid: 3,
+    sekretaris: 1,
+    kadin: 1
+  });
+
   const ROLE_META = {
     admin: {
       key: "admin",
@@ -1921,6 +1927,29 @@
     return getLoginGuardStatus();
   }
 
+  async function fetchSignupQuotas() {
+    try {
+      const res = await fetch("/api/signup-quotas", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.roles)) return [];
+      return data.roles.map((r) => ({
+        role: normalizeRoleKey(r.role),
+        label: String(r.label || (ROLE_META[r.role] && ROLE_META[r.role].badge) || r.role),
+        count: Number(r.count || 0),
+        limit: r.limit === null || r.limit === undefined ? null : Number(r.limit),
+        isFull: Boolean(r.isFull),
+        roleActive: r.roleActive !== false
+      }));
+    } catch (_) {
+      return [];
+    }
+  }
+
   async function attemptSignup(role, username, { password = "", captchaId = "", captchaAnswer = "" } = {}) {
     const normalizedRole = normalizeRoleKey(role);
     if (!ROLE_META[normalizedRole] || normalizedRole === "admin") {
@@ -1990,6 +2019,8 @@
         reason: String(apiData.reason || "signup_failed"),
         existingRole: String(apiData.existingRole || ""),
         existingRoleLabel: String(apiData.existingRoleLabel || ""),
+        limit: apiData.limit ?? null,
+        currentCount: apiData.currentCount ?? null,
         message: String(apiData.message || "Gagal mendaftarkan akun.")
       };
     }
@@ -2213,6 +2244,7 @@
 
   global.PortalData = {
     ROLE_META,
+    ROLE_ACCOUNT_LIMITS,
     TARGET_TO_HANDLER,
     NOTIFICATION_UNITS,
     getNotificationUnitMeta,
@@ -2235,6 +2267,7 @@
     validateAccountPassword,
     getLoginGuardStatus,
     syncServerLoginGuard,
+    fetchSignupQuotas,
     attemptSignup,
     attemptLogin,
     resetLoginGuard,

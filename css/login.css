@@ -937,3 +937,28 @@ body {
   line-height: 1.48;
   color: var(--text-secondary);
 }
+
+.role-card-quota {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.role-card.is-quota-full {
+  opacity: 0.58;
+  cursor: not-allowed;
+  border-color: rgba(245, 158, 11, 0.25);
+}
+
+.role-card.is-quota-full:hover {
+  border-color: rgba(245, 158, 11, 0.25);
+  background: var(--input-bg);
+}
+
+.role-card.is-quota-full .role-card-quota {
+  color: #fcd34d;
+  font-weight: 500;
+}
