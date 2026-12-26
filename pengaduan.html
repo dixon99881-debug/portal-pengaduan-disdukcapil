@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Sistem Pengaduan Disdukcapil</title>
+  <link rel="icon" type="image/png" href="IconApp.png" />
+  <link rel="apple-touch-icon" href="IconApp.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=sb5" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Navigasi utama">
+      <div class="sidebar-brand">
+        <a href="#overview" class="sidebar-brand-link" data-nav="overview">
+          <img src="logo.png" alt="Disdukcapil Kota Pontianak" class="sidebar-logo" />
+          <span class="brand-tagline">Sistem Pengaduan</span>
+        </a>
+        <button type="button" id="btn-sidebar-close" class="modal-close sidebar-close-btn" aria-label="Tutup menu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Menu halaman">
+        <div class="nav-section">
+          <button type="button" id="nav-overview" class="nav-item is-active" data-nav="overview">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="14" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+              </svg>
+              <span>Ringkasan</span>
+            </span>
+          </button>
+
+          <button type="button" id="nav-complaints" class="nav-item" data-nav="complaints">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+              </svg>
+              <span id="nav-complaints-label">Daftar Pengaduan</span>
+            </span>
+            <span id="nav-badge-complaints" class="nav-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-unread" class="nav-item nav-shortcut-unread" data-shortcut="unread" title="Tiket yang belum dibuka (Alt+U)">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+              <span>Belum Dibuka</span>
+            </span>
+            <span id="nav-badge-unread" class="nav-badge nav-badge-unread">0</span>
+          </button>
+
+          <button type="button" id="nav-create" class="nav-item" data-nav="create">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+              <span>Buat Pengaduan</span>
+            </span>
+          </button>
+
+          <button type="button" id="nav-users" class="nav-item" data-nav="users" hidden>
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span>Kelola Peran</span>
+            </span>
+            <span id="nav-badge-users" class="nav-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-citizens" class="nav-item" data-nav="citizens" hidden>
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="2" />
+                <circle cx="8" cy="11" r="2.2" />
+                <path d="M5.5 16c.6-1.4 1.6-2 2.5-2s1.9.6 2.5 2" />
+                <line x1="14" y1="10" x2="19" y2="10" />
+                <line x1="14" y1="14" x2="18" y2="14" />
+              </svg>
+              <span>Data Masyarakat</span>
+            </span>
+            <span id="nav-badge-citizens" class="nav-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-notifications" class="nav-item" data-nav="notifications" hidden>
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
+              <span>Notifikasi Email</span>
+            </span>
+            <span id="nav-badge-notifications" class="nav-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-devices" class="nav-item" data-nav="devices" hidden>
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="3" width="14" height="10" rx="2" />
+                <line x1="6" y1="17" x2="12" y2="17" />
+                <line x1="9" y1="13" x2="9" y2="17" />
+                <rect x="16" y="9" width="6" height="12" rx="1.5" />
+                <line x1="19" y1="18" x2="19.01" y2="18" />
+              </svg>
+              <span>Aktivitas Perangkat</span>
+            </span>
+            <span id="nav-badge-devices" class="nav-badge nav-badge-live" title="Perangkat sedang aktif">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer: Active Role & Logout -->
+      <div class="sidebar-footer">
+        <div class="account-strip">
+          <div class="account-user">
+            <div class="account-text">
+              <span id="sidebar-role-name" class="account-name">Petugas Loket</span>
+              <span class="account-role">Peran aktif</span>
+            </div>
+          </div>
+          <button type="button" id="btn-logout" class="btn-icon-logout" title="Keluar" aria-label="Keluar dari sistem">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="btn-mobile-menu" class="mobile-menu-btn" aria-label="Buka menu navigasi" aria-controls="sidebar" aria-expanded="false">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="topbar-heading">
+            <h1 id="topbar-title" class="topbar-title">Ringkasan</h1>
+            <p id="topbar-subtitle" class="topbar-subtitle">Pencatatan dan pemantauan tiket pengaduan Disdukcapil</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="topbar-cta-btn" class="btn-primary btn-sm">
+            <svg id="topbar-cta-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span id="topbar-cta-label">Buat Pengaduan</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace-content">
+        <!-- PAGE 1: RINGKASAN (OVERVIEW) -->
+        <section id="page-overview" class="page-section" aria-label="Ringkasan pengaduan">
+          <div class="kpi-strip" aria-label="Statistik pengaduan">
+            <button type="button" class="kpi-cell" data-metric-filter="all">
+              <span class="kpi-label">Total Tiket</span>
+              <span id="stat-total-complaints" class="kpi-value">0</span>
+            </button>
+
+            <button type="button" id="metric-card-unread" class="kpi-cell" data-metric-filter="unread">
+              <span class="kpi-label">Belum Dibuka</span>
+              <span id="stat-unread-complaints" class="kpi-value">0</span>
+              <span id="stat-unread-caption" class="kpi-sub"></span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-metric-filter="Proses">
+              <span class="kpi-label">Dalam Proses</span>
+              <span id="stat-process-complaints" class="kpi-value">0</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-metric-filter="Disanggah">
+              <span class="kpi-label">Disanggah</span>
+              <span id="stat-disputed-complaints" class="kpi-value">0</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-metric-filter="Selesai">
+              <span class="kpi-label">Selesai</span>
+              <span id="stat-done-complaints" class="kpi-value">0</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-metric-filter="escalated">
+              <span class="kpi-label">Dieskalasi</span>
+              <span id="stat-escalated-complaints" class="kpi-value">0</span>
+            </button>
+          </div>
+
+          <div class="overview-grid">
+            <div class="surface-card list-panel">
+              <div class="panel-header panel-header-flush">
+                <div class="panel-title-group">
+                  <h2 id="recent-list-title" class="panel-title">Pengaduan Terbaru</h2>
+                  <p id="recent-list-subtitle" class="panel-subtitle"></p>
+                </div>
+                <button type="button" id="btn-see-all-complaints" class="btn-ghost-link">Lihat semua &rarr;</button>
+              </div>
+              <div id="recent-complaints-list" class="recent-list"></div>
+            </div>
+
+            <div class="surface-card list-panel">
+              <div class="panel-header panel-header-flush">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Kategori Layanan</h2>
+                  <p class="panel-subtitle">Distribusi tiket Adminduk</p>
+                </div>
+              </div>
+              <div id="overview-category-breakdown" class="category-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 2: DAFTAR PENGADUAN -->
+        <section id="page-complaints" class="page-section" hidden aria-label="Daftar pengaduan">
+          <div class="surface-card table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <div id="scope-control" class="segmented-control" hidden role="group" aria-label="Cakupan pengaduan">
+                  <button type="button" class="seg-btn is-active" data-scope="assigned" aria-pressed="true">
+                    <span>Tugas Saya</span>
+                    <span id="count-scope-assigned" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-scope="all" aria-pressed="false">
+                    <span>Semua</span>
+                    <span id="count-scope-all" class="seg-count">0</span>
+                  </button>
+                </div>
+
+                <div class="segmented-control" role="group" aria-label="Filter status pengaduan">
+                  <button type="button" class="seg-btn is-active" data-status-filter="all" aria-pressed="true">
+                    <span>Semua</span>
+                    <span id="count-status-all" class="seg-count">0</span>
+                  </button>
+                  <button type="button" id="seg-btn-unread" class="seg-btn seg-btn-unread" data-status-filter="unread" aria-pressed="false">
+                    <span>Belum Dibuka</span>
+                    <span id="count-status-unread" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-status-filter="Proses" aria-pressed="false">
+                    <span>Proses</span>
+                    <span id="count-status-process" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-status-filter="Disanggah" aria-pressed="false">
+                    <span>Disanggah</span>
+                    <span id="count-status-disputed" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-status-filter="Selesai" aria-pressed="false">
+                    <span>Selesai</span>
+                    <span id="count-status-done" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-status-filter="escalated" aria-pressed="false">
+                    <span>Dieskalasi</span>
+                    <span id="count-status-escalated" class="seg-count">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <div class="field category-filter-field">
+                  <select id="filter-complaint-category" aria-label="Filter kategori pengaduan Disdukcapil"></select>
+                </div>
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-complaints" maxlength="100" placeholder="Cari tiket, NIK, pelapor..." aria-label="Cari pengaduan" />
+                </label>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--complaints">
+                <thead>
+                  <tr>
+                    <th>Tiket</th>
+                    <th>Pelapor</th>
+                    <th>Keluhan</th>
+                    <th>Penangan</th>
+                    <th>Status</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-complaints-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 3: BUAT PENGADUAN BARU (PETUGAS LOKET) -->
+        <section id="page-create" class="page-section" hidden aria-label="Buat pengaduan baru">
+          <div class="create-layout">
+            <div class="surface-card panel-card">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Formulir Pencatatan Keluhan</h2>
+                  <p class="panel-subtitle">Isi data pelapor, kategori layanan, dan uraian keluhan</p>
+                </div>
+              </div>
+
+              <form id="form-complaint" class="complaint-form">
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="inp-nik">NIK Pelapor</label>
+                    <span id="nik-digit-counter" class="field-counter">0 / 16 digit</span>
+                  </div>
+                  <div class="nik-search-row">
+                    <input
+                      type="text"
+                      id="inp-nik"
+                      inputmode="numeric"
+                      maxlength="16"
+                      autocomplete="off"
+                      required
+                      placeholder="16 digit NIK"
+                    />
+                    <button type="button" id="btn-search-nik" class="btn-secondary nik-search-btn">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                      </svg>
+                      <span>Cari NIK</span>
+                    </button>
+                  </div>
+                  <div id="nik-lookup-result" class="nik-lookup-card" hidden aria-live="polite"></div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="inp-pelapor">Nama Pelapor</label>
+                      <span id="pelapor-char-counter" class="field-counter">0 / 100</span>
+                    </div>
+                    <input
+                      type="text"
+                      id="inp-pelapor"
+                      maxlength="100"
+                      autocomplete="name"
+                      required
+                      placeholder="Nama sesuai KTP (maks. 100 karakter)"
+                    />
+                    <div id="pelapor-mismatch-box" class="inline-alert is-warning" hidden aria-live="polite"></div>
+                  </div>
+                  <div class="field">
+                    <div class="field-label-row">
+                      <div class="field-label-left">
+                        <label for="inp-kontak">Nomor HP / WhatsApp</label>
+                        <span class="optional-tag">Opsional</span>
+                      </div>
+                      <span id="kontak-digit-counter" class="field-counter">0 / 15 digit</span>
+                    </div>
+                    <input
+                      type="tel"
+                      id="inp-kontak"
+                      inputmode="tel"
+                      maxlength="18"
+                      autocomplete="tel"
+                      placeholder="08xxxxxxxxxx (8–15 digit)"
+                    />
+                    <div id="kontak-sync-hint" class="field-sync-hint" hidden aria-live="polite"></div>
+                  </div>
+                </div>
+
+                <div id="citizen-match-suggestion" class="inline-alert is-info" hidden aria-live="polite"></div>
+
+                <div class="field">
+                  <label for="inp-kategori">Kategori Layanan</label>
+                  <select id="inp-kategori" required></select>
+                  <span id="kategori-hint" class="form-hint"></span>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="inp-waktu-lapor">Tanggal &amp; Jam Melapor</label>
+                    <input type="datetime-local" id="inp-waktu-lapor" required />
+                  </div>
+                  <div class="field">
+                    <label for="inp-tujuan">Unit Tujuan Awal</label>
+                    <select id="inp-tujuan" required>
+                      <option value="Kabid">Kabid (Layanan Adminduk)</option>
+                      <option value="Sekretaris Dinas">Sekretaris Dinas (Pelayanan &amp; Pengawasan)</option>
+                      <option value="Kepala Dinas">Kepala Dinas</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label for="inp-detail">Rincian Keluhan</label>
+                    <span id="detail-char-counter" class="field-counter">0 / 1.000 karakter</span>
+                  </div>
+                  <textarea
+                    id="inp-detail"
+                    rows="5"
+                    maxlength="1000"
+                    required
+                    placeholder="Tuliskan kendala dokumen kependudukan dan kronologi singkat (maks. 1.000 karakter)..."
+                  ></textarea>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <div class="field-label-left">
+                      <label for="inp-complaint-files">Lampiran Foto / Dokumen</label>
+                      <span class="optional-tag">Opsional</span>
+                    </div>
+                    <span id="complaint-attach-counter" class="field-counter">0 / 3 file</span>
+                  </div>
+
+                  <div id="complaint-upload-zone" class="upload-dropzone" role="button" tabindex="0" aria-label="Unggah lampiran foto atau dokumen (opsional)">
+                    <input
+                      type="file"
+                      id="inp-complaint-files"
+                      class="upload-file-input"
+                      multiple
+                      accept=".jpg,.jpeg,.png,.webp,.pdf,.docx"
+                    />
+                    <div class="upload-dropzone-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                    </div>
+                    <div class="upload-dropzone-copy">
+                      <div class="upload-dropzone-title">Pilih file atau seret ke area ini</div>
+                      <div class="upload-dropzone-meta">JPG, PNG, WebP, PDF, DOCX · Maks. 5 MB/file (maks. 3 file, total 10 MB)</div>
+                    </div>
+                  </div>
+
+                  <div id="complaint-upload-alerts" class="upload-alerts" hidden aria-live="assertive"></div>
+                  <div id="complaint-upload-list" class="upload-file-list" hidden></div>
+                </div>
+
+                <div id="duplicate-ticket-warning" class="inline-alert is-warning" hidden aria-live="polite"></div>
+
+                <div class="form-actions">
+                  <button type="button" id="btn-reset-complaint" class="btn-secondary">Reset</button>
+                  <button type="submit" class="btn-primary">Kirim Pengaduan</button>
+                </div>
+              </form>
+            </div>
+
+            <aside class="surface-card panel-card create-aside">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h3 class="panel-title">Catatan Pengisian</h3>
+                </div>
+              </div>
+              <ul class="notes-list">
+                <li>Masukkan 16 digit NIK untuk menarik data penduduk dan riwayat pengaduan sebelumnya.</li>
+                <li>Nama pelapor dibatasi maks. 100 karakter, rincian keluhan maks. 1.000 karakter, dan nomor HP (opsional) 8–15 digit.</li>
+                <li>Lampiran dokumen bersifat opsional (maks. 3 file, 5 MB/file).</li>
+                <li>Unit tujuan disarankan otomatis berdasarkan kategori layanan dan tetap dapat diubah.</li>
+                <li>Nomor tiket dibuat otomatis setelah pengaduan disimpan.</li>
+              </ul>
+
+              <details class="nik-demo-box">
+                <summary class="nik-demo-summary">
+                  <span>Data NIK Uji Coba</span>
+                  <svg class="nik-demo-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </summary>
+                <div class="nik-demo-body">
+                  <div id="demo-nik-list" class="nik-demo-list"></div>
+                </div>
+              </details>
+            </aside>
+          </div>
+        </section>
+
+        <!-- PAGE 4: KELOLA PERAN (ADMIN) -->
+        <section id="page-users" class="page-section" hidden aria-label="Kelola peran">
+          <div class="surface-card table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-users" maxlength="100" placeholder="Cari peran atau ruang lingkup..." aria-label="Cari peran" />
+                </label>
+
+                <div class="field filter-select-field">
+                  <select id="filter-user-role" aria-label="Filter status peran">
+                    <option value="all">Semua Status</option>
+                    <option value="active">Aktif</option>
+                    <option value="inactive">Nonaktif</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--users">
+                <thead>
+                  <tr>
+                    <th>Peran</th>
+                    <th>Ruang Lingkup</th>
+                    <th>Status Akses</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-user-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 5: DATA MASYARAKAT TERDAFTAR (ADMIN) -->
+        <section id="page-citizens" class="page-section" hidden aria-label="Data masyarakat terdaftar">
+          <div class="surface-card table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-citizens" maxlength="100" placeholder="Cari nama, NIK, atau HP..." aria-label="Cari masyarakat terdaftar" />
+                </label>
+
+                <div class="field filter-select-field">
+                  <select id="filter-citizen-status" aria-label="Filter data masyarakat">
+                    <option value="all">Semua Masyarakat</option>
+                    <option value="with-phone">Memiliki Nomor HP</option>
+                    <option value="without-phone">Tanpa Nomor HP</option>
+                    <option value="with-tickets">Memiliki Riwayat Tiket</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <span id="citizens-count-summary" class="citizens-summary-count">0 terdaftar</span>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--citizens">
+                <thead>
+                  <tr>
+                    <th>Masyarakat</th>
+                    <th>NIK (16 Digit)</th>
+                    <th>No. HP / Kontak</th>
+                    <th>Riwayat Tiket</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-citizen-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 6: NOTIFIKASI EMAIL PER UNIT -->
+        <section id="page-notifications" class="page-section" hidden aria-label="Notifikasi email per unit">
+          <div id="notify-service-banner" class="inline-alert is-info notify-service-banner" hidden aria-live="polite"></div>
+
+          <div class="notify-layout">
+            <div class="surface-card panel-card">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Daftarkan Email Penerima</h2>
+                  <p class="panel-subtitle">Email terdaftar akan menerima notifikasi otomatis saat ada tiket masuk ke unit tujuan</p>
+                </div>
+              </div>
+
+              <form id="form-notify-email" class="complaint-form" novalidate>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="inp-notify-unit">Unit Tujuan</label>
+                    <select id="inp-notify-unit" required>
+                      <option value="kabid">Kabid</option>
+                      <option value="sekretaris">Sekretaris Dinas</option>
+                      <option value="kadin">Kepala Dinas</option>
+                    </select>
+                    <span id="notify-unit-hint" class="form-hint"></span>
+                  </div>
+
+                  <div class="field">
+                    <div class="field-label-row">
+                      <label for="inp-notify-name">Nama / Jabatan Penerima</label>
+                      <span class="optional-tag">Opsional</span>
+                    </div>
+                    <input
+                      type="text"
+                      id="inp-notify-name"
+                      maxlength="120"
+                      autocomplete="name"
+                      placeholder="Contoh: Kepala Dinas / Staf Unit"
+                    />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="inp-notify-email">Alamat Email</label>
+                  <input
+                    type="email"
+                    id="inp-notify-email"
+                    maxlength="254"
+                    autocomplete="email"
+                    required
+                    placeholder="nama@gmail.com"
+                  />
+                  <div id="notify-email-feedback" class="inline-alert is-danger" hidden aria-live="polite"></div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" id="btn-register-notify-email" class="btn-primary">Daftarkan Email</button>
+                </div>
+              </form>
+            </div>
+
+            <aside class="surface-card panel-card create-aside">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <h3 class="panel-title">Ketentuan Notifikasi</h3>
+                </div>
+              </div>
+              <ul class="notes-list">
+                <li><strong>Satu email untuk satu unit:</strong> setelah didaftarkan ke suatu unit (misalnya Kepala Dinas), email yang sama tidak dapat didaftarkan ke unit lain.</li>
+                <li>Jika ingin memindahkan email ke unit lain, hapus terlebih dahulu email tersebut dari unit sebelumnya.</li>
+                <li>Notifikasi email dikirim otomatis saat ada <strong>tiket baru</strong>, <strong>eskalasi</strong>, atau <strong>sanggahan</strong> yang diarahkan ke unit terkait.</li>
+                <li>Gunakan tombol <strong>Tes Email</strong> pada daftar di bawah untuk memastikan email masuk ke kotak masuk Anda.</li>
+              </ul>
+            </aside>
+          </div>
+
+          <div class="surface-card table-panel notify-table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-notify-emails" maxlength="100" placeholder="Cari alamat email atau nama..." aria-label="Cari email notifikasi" />
+                </label>
+
+                <div id="filter-notify-unit-wrap" class="field filter-select-field" hidden>
+                  <select id="filter-notify-unit" aria-label="Filter unit penerima">
+                    <option value="all">Semua Unit</option>
+                    <option value="kabid">Kabid</option>
+                    <option value="sekretaris">Sekretaris Dinas</option>
+                    <option value="kadin">Kepala Dinas</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <span id="notify-count-summary" class="citizens-summary-count">0 terdaftar</span>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--notify">
+                <thead>
+                  <tr>
+                    <th>Email Penerima</th>
+                    <th>Unit</th>
+                    <th>Status</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-notify-email-list"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 7: AKTIVITAS PERANGKAT (ADMIN) -->
+        <section id="page-devices" class="page-section" hidden aria-label="Aktivitas perangkat website">
+          <div class="kpi-strip kpi-strip--devices" aria-label="Ringkasan perangkat">
+            <button type="button" class="kpi-cell is-live-kpi" data-device-kpi="online">
+              <span class="kpi-label kpi-label-live">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>Sedang Aktif</span>
+              </span>
+              <span id="stat-devices-online" class="kpi-value">0</span>
+              <span class="kpi-sub">Aktif &lt; 2 menit terakhir</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-device-kpi="today">
+              <span class="kpi-label">Kunjungan Hari Ini</span>
+              <span id="stat-devices-today" class="kpi-value">0</span>
+              <span class="kpi-sub">Perangkat unik hari ini</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-device-kpi="7d">
+              <span class="kpi-label">7 Hari Terakhir</span>
+              <span id="stat-devices-7d" class="kpi-value">0</span>
+              <span class="kpi-sub">Perangkat unik pekan ini</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-device-kpi="all">
+              <span class="kpi-label">Total Tercatat</span>
+              <span id="stat-devices-total" class="kpi-value">0</span>
+              <span id="stat-devices-breakdown" class="kpi-sub"></span>
+            </button>
+          </div>
+
+          <div class="surface-card table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <div class="segmented-control" role="group" aria-label="Filter status perangkat">
+                  <button type="button" class="seg-btn is-active" data-device-status="all" aria-pressed="true">
+                    <span>Semua</span>
+                    <span id="count-device-all" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn seg-btn-live" data-device-status="online" aria-pressed="false">
+                    <span class="live-dot-sm" aria-hidden="true"></span>
+                    <span>Aktif</span>
+                    <span id="count-device-online" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-device-status="today" aria-pressed="false">
+                    <span>Hari Ini</span>
+                    <span id="count-device-today" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-device-status="7d" aria-pressed="false">
+                    <span>7 Hari</span>
+                    <span id="count-device-7d" class="seg-count">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <div class="field filter-select-field">
+                  <select id="filter-device-role" aria-label="Filter peran perangkat">
+                    <option value="all">Semua Peran</option>
+                    <option value="admin">Admin</option>
+                    <option value="petugas">Petugas Loket</option>
+                    <option value="kabid">Kabid</option>
+                    <option value="sekretaris">Sekretaris Dinas</option>
+                    <option value="kadin">Kepala Dinas</option>
+                    <option value="guest">Pengunjung</option>
+                  </select>
+                </div>
+
+                <div class="field filter-select-field">
+                  <select id="filter-device-type" aria-label="Filter tipe perangkat">
+                    <option value="all">Semua Tipe</option>
+                    <option value="desktop">Desktop</option>
+                    <option value="mobile">Mobile</option>
+                    <option value="tablet">Tablet</option>
+                  </select>
+                </div>
+
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-devices" maxlength="100" placeholder="Cari perangkat, browser, peran..." aria-label="Cari aktivitas perangkat" />
+                </label>
+
+                <button type="button" id="btn-refresh-devices" class="btn-secondary btn-sm" title="Segarkan daftar perangkat">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                  <span>Segarkan</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="devices-meta-bar">
+              <div class="devices-meta-left">
+                <span id="devices-count-summary" class="citizens-summary-count">0 perangkat</span>
+                <span class="devices-meta-sep" aria-hidden="true">&middot;</span>
+                <span class="devices-meta-hint">Perangkat yang sama digabung otomatis agar tampilan tetap ringkas</span>
+              </div>
+              <div class="devices-meta-right">
+                <span id="devices-last-updated" class="devices-updated-text"></span>
+                <button type="button" id="btn-prune-old-devices" class="btn-ghost-link devices-prune-btn" hidden>Bersihkan &gt;30 hari</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--devices">
+                <thead>
+                  <tr>
+                    <th>Perangkat</th>
+                    <th>Status</th>
+                    <th>Peran &amp; Halaman</th>
+                    <th>Waktu Kunjungan</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-device-list"></tbody>
+              </table>
+            </div>
+
+            <div id="devices-pagination" class="devices-pagination" hidden>
+              <span id="devices-pagination-info" class="devices-pagination-info"></span>
+              <div class="devices-pagination-controls">
+                <button type="button" id="btn-devices-prev" class="btn-secondary btn-sm">Sebelumnya</button>
+                <button type="button" id="btn-devices-next" class="btn-secondary btn-sm">Berikutnya</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- RIGHT SLIDE-OVER DRAWER: DETAIL & TRACKING LOG -->
+  <div id="drawer-detail" class="drawer-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="drawer-ticket-id">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <span id="drawer-ticket-id" class="ticket-code">TK-2026-001</span>
+          <span id="drawer-status-badge"></span>
+        </div>
+        <button type="button" class="modal-close" data-action="close-drawer" aria-label="Tutup panel detail">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="progress-block">
+          <span class="progress-label">Progres Penanganan</span>
+          <div id="drawer-stepper" class="stepper"></div>
+        </div>
+
+        <div id="drawer-read-status" class="drawer-read-status" hidden></div>
+
+        <div class="detail-summary">
+          <div>
+            <span class="detail-label">Pelapor</span>
+            <div id="drawer-pelapor-name" class="detail-value"></div>
+            <div id="drawer-pelapor-nik" class="detail-subvalue detail-mono" hidden></div>
+            <div id="drawer-pelapor-contact" class="detail-subvalue"></div>
+            <button type="button" id="drawer-pelapor-history-btn" class="nik-history-link drawer-history-link" hidden></button>
+          </div>
+          <div>
+            <span class="detail-label">Waktu Melapor</span>
+            <div id="drawer-waktu-lapor" class="detail-value"></div>
+            <div id="drawer-tujuan-awal" class="detail-subvalue"></div>
+          </div>
+          <div class="detail-item-full">
+            <span class="detail-label">Kategori Layanan</span>
+            <div id="drawer-kategori" class="detail-category-row"></div>
+          </div>
+          <div class="detail-item-full">
+            <span class="detail-label">Penangan Saat Ini</span>
+            <div id="drawer-current-holder" class="detail-value"></div>
+          </div>
+          <div class="detail-item-full">
+            <span class="detail-label">Rincian Keluhan</span>
+            <p id="drawer-description" class="detail-description"></p>
+          </div>
+        </div>
+
+        <div id="drawer-attachments-section" class="drawer-attachments-section" hidden>
+          <div class="drawer-section-head">
+            <h4 class="timeline-heading">Lampiran</h4>
+            <span id="drawer-attachments-count" class="attach-count-text"></span>
+          </div>
+          <div id="drawer-attachments-list" class="drawer-attachments-list"></div>
+        </div>
+
+        <div id="drawer-sanggah-section" class="sanggah-section" hidden>
+          <div class="sanggah-section-head">
+            <h4 class="timeline-heading">Sanggahan Tiket</h4>
+            <span id="drawer-sanggah-quota" class="sanggah-round-pill"></span>
+          </div>
+          <div id="drawer-sanggah-list" class="sanggah-list"></div>
+        </div>
+
+        <div id="drawer-sanggah-limit-note" class="inline-alert is-info" hidden></div>
+
+        <div>
+          <h4 class="timeline-heading">Riwayat Penanganan</h4>
+          <div id="drawer-timeline-list" class="timeline-list"></div>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button type="button" class="btn-secondary" data-action="close-drawer">Tutup</button>
+        <div id="drawer-footer-actions" class="drawer-footer-actions">
+          <button type="button" id="drawer-delete-btn" class="btn-danger-outline" hidden>Hapus Tiket</button>
+          <button type="button" id="drawer-sanggah-btn" class="btn-danger-outline" hidden>Ajukan Sanggah</button>
+          <button type="button" id="drawer-process-btn" class="btn-primary" hidden>Proses / Eskalasi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 1: PROSES / ESKALASI KELUHAN -->
+  <div id="modal-process" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-process-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-process-heading" class="modal-title">
+          <span id="modal-process-title-text">Tindak Lanjut Keluhan</span>
+          <span id="modal-process-ticket-id" class="ticket-code"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-process">
+        <div class="modal-body">
+          <input type="hidden" id="modal-process-id" />
+          <div id="modal-process-context" class="process-context"></div>
+
+          <div class="field">
+            <label>Keputusan</label>
+            <div class="choice-grid">
+              <label id="choice-selesai" class="choice-card is-selected">
+                <input type="radio" name="process-action" value="selesai" checked />
+                <span id="choice-selesai-title" class="choice-card-title">Selesaikan Keluhan</span>
+                <span id="choice-selesai-desc" class="choice-card-desc">Tandai tiket selesai ditangani</span>
+              </label>
+              <label id="choice-eskalasi" class="choice-card">
+                <input type="radio" name="process-action" value="eskalasi" />
+                <span id="choice-eskalasi-title" class="choice-card-title">Eskalasi ke Atasan</span>
+                <span id="choice-eskalasi-desc" class="choice-card-desc">Teruskan ke jenjang berikutnya</span>
+              </label>
+            </div>
+            <span id="modal-process-hint" class="form-hint" hidden></span>
+          </div>
+
+          <div id="container-escalation-target" class="field" hidden>
+            <label for="modal-process-target">Tujuan Eskalasi</label>
+            <select id="modal-process-target"></select>
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <label id="modal-process-note-label" for="modal-process-note">Catatan Tindak Lanjut</label>
+              <span id="process-note-counter" class="field-counter">0 / 1.000 karakter</span>
+            </div>
+            <textarea id="modal-process-note" rows="3" maxlength="1000" required placeholder="Tuliskan hasil penanganan atau alasan eskalasi..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+          <button type="submit" class="btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PENGATURAN AKSES PERAN (ADMIN) -->
+  <div id="modal-user" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-user-title">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-user-title" class="modal-title">Pengaturan Peran</h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-user">
+        <div class="modal-body">
+          <input type="hidden" id="user-edit-id" />
+
+          <div class="role-modal-summary">
+            <div class="role-modal-summary-text">
+              <div id="role-edit-name" class="role-modal-name">Petugas Loket</div>
+              <div id="role-edit-desc" class="role-modal-desc"></div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="inp-user-active">Status Akses Peran</label>
+            <select id="inp-user-active" required>
+              <option value="true">Aktif (dapat masuk ke sistem)</option>
+              <option value="false">Nonaktif (akses masuk ditutup)</option>
+            </select>
+            <span id="role-edit-hint" class="form-hint" hidden>Peran Admin selalu aktif untuk menjaga akses pengelolaan sistem.</span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+          <button type="submit" id="btn-save-role" class="btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: AJUKAN SANGGAH TIKET (PETUGAS LOKET) -->
+  <div id="modal-sanggah" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-sanggah-heading">
+    <div class="surface-card modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="modal-sanggah-heading" class="modal-title">
+          <span>Ajukan Sanggah</span>
+          <span id="modal-sanggah-ticket-id" class="ticket-code"></span>
+          <span id="modal-sanggah-round" class="sanggah-round-pill"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-sanggah">
+        <div class="modal-body">
+          <input type="hidden" id="modal-sanggah-id" />
+          <div id="modal-sanggah-context" class="sanggah-context"></div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="inp-sanggah-kategori">Kategori Keberatan</label>
+              <select id="inp-sanggah-kategori" required></select>
+            </div>
+            <div class="field">
+              <label for="inp-sanggah-waktu">Tanggal &amp; Jam Pengajuan</label>
+              <input type="datetime-local" id="inp-sanggah-waktu" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="inp-sanggah-tujuan">Tujuan Penanganan</label>
+            <select id="inp-sanggah-tujuan" required></select>
+            <span id="modal-sanggah-routing-hint" class="form-hint"></span>
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <label for="inp-sanggah-alasan">Uraian Keberatan</label>
+              <span id="sanggah-alasan-counter" class="field-counter">0 / 1.000 karakter</span>
+            </div>
+            <textarea id="inp-sanggah-alasan" rows="4" maxlength="1000" required placeholder="Jelaskan alasan keberatan pelapor terhadap jawaban sebelumnya (maks. 1.000 karakter)..."></textarea>
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <div class="field-label-left">
+                <label for="inp-sanggah-bukti">Catatan Bukti Pendukung</label>
+                <span class="optional-tag">Opsional</span>
+              </div>
+              <span id="sanggah-bukti-counter" class="field-counter">0 / 200</span>
+            </div>
+            <input type="text" id="inp-sanggah-bukti" maxlength="200" placeholder="Contoh: Surat keterangan RT atau foto dokumen" />
+          </div>
+
+          <div class="field">
+            <div class="field-label-row">
+              <div class="field-label-left">
+                <label for="inp-sanggah-files">Lampiran Bukti</label>
+                <span class="optional-tag">Opsional</span>
+              </div>
+              <span id="sanggah-attach-counter" class="field-counter">0 / 3 file</span>
+            </div>
+
+            <div id="sanggah-upload-zone" class="upload-dropzone is-compact" role="button" tabindex="0" aria-label="Unggah lampiran bukti sanggah (opsional)">
+              <input
+                type="file"
+                id="inp-sanggah-files"
+                class="upload-file-input"
+                multiple
+                accept=".jpg,.jpeg,.png,.webp,.pdf,.docx"
+              />
+              <div class="upload-dropzone-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <div class="upload-dropzone-copy">
+                <div class="upload-dropzone-title">Pilih atau seret foto/dokumen bukti</div>
+                <div class="upload-dropzone-meta">JPG, PNG, WebP, PDF, DOCX · Maks. 5 MB/file (maks. 3 file)</div>
+              </div>
+            </div>
+
+            <div id="sanggah-upload-alerts" class="upload-alerts" hidden aria-live="assertive"></div>
+            <div id="sanggah-upload-list" class="upload-file-list" hidden></div>
+          </div>
+
+          <div class="inline-alert is-warning">
+            <div class="inline-alert-title">Ketentuan Sanggah (Maks. 1 Kali)</div>
+            <div>Sanggah hanya dapat diajukan <strong>1 kali</strong> per tiket. Tanggapan atas sanggahan bersifat final.</div>
+            <label class="inline-check-row">
+              <input type="checkbox" id="chk-confirm-sanggah-once" required />
+              <span>Saya telah memastikan kelengkapan keberatan pelapor.</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+          <button type="submit" class="btn-primary">Kirim Sanggahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: PRATINJAU LAMPIRAN -->
+  <div id="modal-attachment-preview" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+    <div class="surface-card modal-card modal-card-preview">
+      <div class="modal-header">
+        <h3 id="preview-modal-title" class="modal-title">
+          <span id="preview-file-name">Pratinjau Lampiran</span>
+          <span id="preview-file-ext" class="ticket-code"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-preview" aria-label="Tutup pratinjau">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body preview-modal-body">
+        <div id="preview-stage" class="preview-stage"></div>
+        <div id="preview-meta" class="preview-meta-grid"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-preview">Tutup</button>
+        <button type="button" id="btn-preview-download" class="btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Unduh File</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: KONFIRMASI HAPUS TIKET (ADMIN) -->
+  <div id="modal-delete-ticket" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-ticket-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-delete-ticket-heading" class="modal-title">
+          <span>Hapus Tiket</span>
+          <span id="modal-delete-ticket-id" class="ticket-code"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="delete-ticket-target-id" />
+        <div id="modal-delete-ticket-context" class="process-context"></div>
+        <div class="inline-alert is-danger">
+          <div class="inline-alert-title">Tindakan permanen</div>
+          <div>Tiket beserta seluruh riwayat penanganan, sanggahan, dan lampiran terkait akan dihapus secara permanen dan tidak dapat dipulihkan.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+        <button type="button" id="btn-confirm-delete-ticket" class="btn-danger">Hapus Tiket</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: DETAIL KREDENSIAL MASYARAKAT (ADMIN) -->
+  <div id="modal-citizen-detail" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-citizen-detail-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-citizen-detail-heading" class="modal-title">
+          <span>Detail Data Masyarakat</span>
+          <span id="modal-citizen-detail-nik" class="ticket-code"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modal-citizen-detail-body" class="citizen-detail-body"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Tutup</button>
+        <button type="button" id="btn-citizen-detail-delete" class="btn-danger-outline">Hapus Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: KONFIRMASI HAPUS DATA MASYARAKAT (ADMIN) -->
+  <div id="modal-delete-citizen" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-citizen-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-delete-citizen-heading" class="modal-title">
+          <span>Hapus Data Masyarakat</span>
+          <span id="modal-delete-citizen-nik" class="ticket-code"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="delete-citizen-target-nik" />
+        <div id="modal-delete-citizen-context" class="process-context"></div>
+        <div id="modal-delete-citizen-warning" class="inline-alert is-danger"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+        <button type="button" id="btn-confirm-delete-citizen" class="btn-danger">Hapus Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 8: KONFIRMASI HAPUS EMAIL NOTIFIKASI -->
+  <div id="modal-delete-notify-email" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-notify-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-delete-notify-heading" class="modal-title">
+          <span>Hapus Email Notifikasi</span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="delete-notify-target-id" />
+        <div id="modal-delete-notify-context" class="process-context"></div>
+        <div class="inline-alert is-warning">
+          <div class="inline-alert-title">Lepas ikatan email dari unit</div>
+          <div>Alamat email ini akan berhenti menerima notifikasi tiket dari unit tersebut dan dapat didaftarkan kembali ke unit lain jika diperlukan.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+        <button type="button" id="btn-confirm-delete-notify" class="btn-danger">Hapus Email</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 9: DETAIL AKTIVITAS PERANGKAT (ADMIN) -->
+  <div id="modal-device-detail" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-device-detail-heading">
+    <div class="surface-card modal-card modal-card-lg">
+      <div class="modal-header">
+        <h3 id="modal-device-detail-heading" class="modal-title">
+          <span id="modal-device-detail-title">Detail Perangkat</span>
+          <span id="modal-device-detail-status"></span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modal-device-detail-body" class="device-detail-body"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Tutup</button>
+        <button type="button" id="btn-device-detail-delete" class="btn-danger-outline">Hapus Riwayat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 10: KONFIRMASI HAPUS RIWAYAT PERANGKAT (ADMIN) -->
+  <div id="modal-delete-device" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-device-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-delete-device-heading" class="modal-title">
+          <span>Hapus Riwayat Perangkat</span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="delete-device-target-id" />
+        <div id="modal-delete-device-context" class="process-context"></div>
+        <div class="inline-alert is-warning">
+          <div class="inline-alert-title">Hapus catatan perangkat</div>
+          <div>Catatan kunjungan untuk perangkat ini akan dihapus dari daftar pemantauan. Jika perangkat ini mengunjungi website lagi di kemudian hari, pencatatan akan dimulai ulang secara otomatis.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+        <button type="button" id="btn-confirm-delete-device" class="btn-danger">Hapus Riwayat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
+  <script src="js/env-config.js?v=sb5" defer></script>
+  <script src="js/supabase-client.js?v=sb5" defer></script>
+  <script src="js/device-tracker.js?v=sb5" defer></script>
+  <script src="js/data.js?v=sb5" defer></script>
+  <script src="js/attachments.js?v=sb5" defer></script>
+  <script src="js/pengaduan.js?v=sb5" defer></script>
+</body>
+</html>

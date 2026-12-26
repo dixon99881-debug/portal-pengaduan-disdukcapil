@@ -1,0 +1,13 @@
+{
+  "name": "portal-pengaduan-disdukcapil",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistem Pengaduan Disdukcapil Kota Pontianak",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev-server.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

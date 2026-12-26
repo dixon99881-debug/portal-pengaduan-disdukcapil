@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Masuk — Sistem Pengaduan Disdukcapil</title>
+  <link rel="icon" type="image/png" href="IconApp.png" />
+  <link rel="apple-touch-icon" href="IconApp.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/login.css?v=sb3" />
+</head>
+<body>
+  <main class="container">
+    <section class="login-card" aria-labelledby="login-title">
+      <header class="card-header">
+        <div class="login-brand">
+          <img src="logo.png" alt="Disdukcapil Kota Pontianak" class="login-logo" />
+        </div>
+        <h1 id="login-title">Masuk</h1>
+        <p class="subtitle">Sistem Pengaduan Disdukcapil Kota Pontianak</p>
+      </header>
+
+      <div id="status-banner" class="status-banner" role="alert" aria-live="polite" hidden></div>
+
+      <div id="active-session-panel" class="active-session-panel" hidden>
+        <div class="active-session-info">
+          <span class="active-session-caption">Sesi aktif</span>
+          <strong id="active-session-role" class="active-session-role">-</strong>
+          <p class="active-session-note">Anda sedang masuk pada peran ini. Keluar terlebih dahulu untuk berpindah ke peran lain.</p>
+        </div>
+        <div class="active-session-actions">
+          <a href="pengaduan.html" class="btn-primary">Lanjutkan ke Pengaduan</a>
+          <button type="button" id="btn-session-logout" class="btn-secondary">Keluar untuk Ganti Peran</button>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form" novalidate>
+        <fieldset class="field role-fieldset">
+          <legend class="field-legend">Pilih peran</legend>
+          <div id="role-grid" class="role-grid" role="radiogroup" aria-label="Pilih peran" aria-describedby="role-error">
+            <label class="role-card">
+              <input type="radio" name="role" value="petugas" />
+              <span class="role-card-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </span>
+              <span class="role-card-body">
+                <span class="role-card-title">Petugas Loket</span>
+              </span>
+              <span class="role-card-check" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+            </label>
+
+            <label class="role-card">
+              <input type="radio" name="role" value="kabid" />
+              <span class="role-card-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                  <polyline points="2 17 12 22 22 17" />
+                  <polyline points="2 12 12 17 22 12" />
+                </svg>
+              </span>
+              <span class="role-card-body">
+                <span class="role-card-title">Kabid</span>
+              </span>
+              <span class="role-card-check" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+            </label>
+
+            <label class="role-card">
+              <input type="radio" name="role" value="sekretaris" />
+              <span class="role-card-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+              </span>
+              <span class="role-card-body">
+                <span class="role-card-title">Sekretaris Dinas</span>
+              </span>
+              <span class="role-card-check" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+            </label>
+
+            <label class="role-card">
+              <input type="radio" name="role" value="kadin" />
+              <span class="role-card-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="8" r="6" />
+                  <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+                </svg>
+              </span>
+              <span class="role-card-body">
+                <span class="role-card-title">Kepala Dinas</span>
+              </span>
+              <span class="role-card-check" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+            </label>
+
+            <label class="role-card role-card-full">
+              <input type="radio" name="role" value="admin" />
+              <span class="role-card-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </span>
+              <span class="role-card-body">
+                <span class="role-card-title">Admin</span>
+              </span>
+              <span class="role-card-check" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+            </label>
+          </div>
+          <span class="field-error" id="role-error" aria-live="polite"></span>
+        </fieldset>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="password">Kata sandi</label>
+            <a href="#forgot" class="link-muted" id="forgot-link">Lupa kata sandi?</a>
+          </div>
+          <div class="input-wrapper">
+            <input
+              type="password"
+              id="password"
+              name="password"
+              maxlength="64"
+              placeholder="Masukkan kata sandi"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              id="toggle-password"
+              class="toggle-password"
+              aria-label="Tampilkan kata sandi"
+              aria-pressed="false"
+            >
+              <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                <line x1="2" y1="2" x2="22" y2="22" />
+              </svg>
+            </button>
+          </div>
+          <span class="field-error" id="password-error" aria-live="polite"></span>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="remember" name="remember" />
+          <span class="checkbox-box" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path d="M2.5 6.2L4.9 8.6L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="checkbox-label">Tetap masuk di perangkat ini</span>
+        </label>
+
+        <div class="field recaptcha-field">
+          <div id="recaptcha-shell" class="recaptcha-shell" aria-describedby="recaptcha-error">
+            <div id="recaptcha-status" class="recaptcha-status">
+              <span class="recaptcha-status-spinner" aria-hidden="true"></span>
+              <span id="recaptcha-status-text">Memuat verifikasi reCAPTCHA...</span>
+              <button type="button" id="btn-recaptcha-retry" class="btn-recaptcha-retry" hidden>Muat ulang</button>
+            </div>
+            <div id="recaptcha-container" class="recaptcha-widget"></div>
+          </div>
+          <span class="field-error" id="recaptcha-error" aria-live="polite"></span>
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn-primary">
+          <span class="btn-text">Masuk</span>
+          <span class="btn-spinner" aria-hidden="true" hidden></span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <div id="forgot-modal" class="forgot-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="forgot-modal-title">
+    <div class="forgot-modal-card">
+      <div class="forgot-modal-header">
+        <h2 id="forgot-modal-title" class="forgot-modal-title">Lupa Kata Sandi</h2>
+        <button type="button" id="forgot-modal-close" class="forgot-modal-close" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="forgot-modal-body">
+        <p class="forgot-contact-text">Silakan hubungi pihak administrator melalui nomor berikut untuk mendapatkan kata sandi akses.</p>
+        <div class="forgot-contact-row">
+          <span id="forgot-phone-number" class="forgot-phone">0812-5861-8494</span>
+          <button type="button" id="btn-copy-phone" class="btn-copy-phone" aria-label="Salin nomor telepon 0812-5861-8494">
+            <svg class="icon-copy" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <svg class="icon-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span class="copy-label">Salin</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="forgot-modal-footer">
+        <button type="button" id="forgot-modal-dismiss" class="btn-secondary btn-sm">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
+  <script src="js/env-config.js?v=sb5" defer></script>
+  <script src="js/supabase-client.js?v=sb5" defer></script>
+  <script src="js/device-tracker.js?v=sb5" defer></script>
+  <script src="js/data.js?v=sb5" defer></script>
+  <script src="js/auth.js?v=sb5" defer></script>
+</body>
+</html>

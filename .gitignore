@@ -1,0 +1,17 @@
+# Environment & generated config
+.env
+.env.*
+!.env.example
+js/env-config.js
+
+# Build & deployment outputs
+dist/
+.vercel/
+
+# Local notes
+New Text Document.txt
+
+# Dependencies & OS artifacts
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,11 @@
+.env
+.env.local
+.env.*.local
+.git
+.gitignore
+dist
+js/env-config.js
+node_modules
+README.md
+.DS_Store
+Thumbs.db
