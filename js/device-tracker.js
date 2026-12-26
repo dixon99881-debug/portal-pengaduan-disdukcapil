@@ -19,10 +19,8 @@
   let lastSentPage = "";
   let inFlight = false;
   let skipNextOffline = false;
-  let cachedAccessToken = "";
   let cachedUaData = null;
   let uaDataPromise = null;
-  let authListenerBound = false;
 
   function safeGet(store, key) {
     try {
@@ -181,103 +179,6 @@
     }
   }
 
-  function bindAuthListener() {
-    if (authListenerBound) return;
-    const sb = global.PortalSupabase && global.PortalSupabase.client;
-    if (!sb || !sb.auth || typeof sb.auth.onAuthStateChange !== "function") return;
-    authListenerBound = true;
-    sb.auth.onAuthStateChange((_event, session) => {
-      cachedAccessToken = String(session?.access_token || "").trim();
-    });
-  }
-
-  async function resolveAccessToken() {
-    bindAuthListener();
-    const sb = global.PortalSupabase && global.PortalSupabase.client;
-    if (!sb || !sb.auth || typeof sb.auth.getSession !== "function") {
-      cachedAccessToken = "";
-      return "";
-    }
-    try {
-      const { data } = await sb.auth.getSession();
-      cachedAccessToken = String(data?.session?.access_token || "").trim();
-      return cachedAccessToken;
-    } catch (_) {
-      return cachedAccessToken;
-    }
-  }
-
-  function fallbackParseClientDevice() {
-    const ua = String(navigator.userAgent || "");
-    const isTouch = Number(navigator.maxTouchPoints || 0) > 0;
-    const isIpad = /\biPad\b/i.test(ua) || (/\bMacintosh\b/i.test(ua) && isTouch);
-    const isIphone = /\biPhone\b/i.test(ua);
-    const isAndroid = /\bAndroid\b/i.test(ua);
-    const isWindows = /\bWindows\b/i.test(ua);
-    const isMac = !isIpad && /\bMacintosh\b|\bMac OS X\b/i.test(ua);
-
-    let deviceType = "desktop";
-    let osName = "Sistem Tidak Dikenal";
-    let deviceName = "Perangkat Lain";
-    if (isIpad) {
-      deviceType = "tablet";
-      osName = "iPadOS";
-      deviceName = "iPad";
-    } else if (isIphone) {
-      deviceType = "mobile";
-      osName = "iOS";
-      deviceName = "iPhone";
-    } else if (isAndroid) {
-      deviceType = /\bMobile\b/i.test(ua) ? "mobile" : "tablet";
-      osName = "Android";
-      deviceName = deviceType === "tablet" ? "Tablet Android" : "HP Android";
-    } else if (isWindows) {
-      deviceType = "desktop";
-      osName = "Windows 10/11";
-      deviceName = "PC Windows";
-    } else if (isMac) {
-      deviceType = "desktop";
-      osName = "macOS";
-      deviceName = "Mac";
-    }
-
-    let browserName = "Browser Lain";
-    if (/\bEdg(?:A|iOS)?\//i.test(ua)) browserName = "Microsoft Edge";
-    else if (/\bOPR\//i.test(ua)) browserName = "Opera";
-    else if (/\bSamsungBrowser\//i.test(ua)) browserName = "Samsung Internet";
-    else if (/\bFirefox\//i.test(ua)) browserName = "Firefox";
-    else if (/\b(?:Chrome|CriOS)\//i.test(ua)) browserName = "Chrome";
-    else if (/\bSafari\//i.test(ua)) browserName = "Safari";
-
-    return { deviceType, osName, deviceName, browserName };
-  }
-
-  async function fallbackDirectRpc(eventName, pageName) {
-    const sb = global.PortalSupabase && global.PortalSupabase.client;
-    if (!sb || typeof sb.rpc !== "function") return false;
-    const parsed = fallbackParseClientDevice();
-    try {
-      const { error } = await sb.rpc("record_device_activity", {
-        p_device_id: getDeviceId(),
-        p_event: eventName,
-        p_device_type: parsed.deviceType,
-        p_device_name: parsed.deviceName,
-        p_os_name: parsed.osName,
-        p_browser_name: parsed.browserName,
-        p_browser_version: "",
-        p_screen_info: getScreenInfo(),
-        p_timezone: getTimezone(),
-        p_language: getLanguage(),
-        p_page: pageName,
-        p_ip_address: "",
-        p_location_label: ""
-      });
-      return !error;
-    } catch (_) {
-      return false;
-    }
-  }
-
   function buildPayload(eventName, pageName) {
     return {
       deviceId: getDeviceId(),
@@ -306,34 +207,19 @@
       ]);
     }
 
-    const token = keepalive ? cachedAccessToken : await resolveAccessToken();
-    const headers = {
-      "Content-Type": "application/json"
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-
     const payload = buildPayload(eventName, cleanPage);
 
     if (!keepalive) inFlight = true;
     try {
       const res = await fetch("/api/device-activity", {
         method: "POST",
-        headers,
+        headers: {
+          "Content-Type": "application/json"
+        },
         credentials: "same-origin",
         keepalive: Boolean(keepalive),
         body: JSON.stringify(payload)
       });
-
-      if (res.status === 404 && !keepalive) {
-        const okFallback = await fallbackDirectRpc(eventName, cleanPage);
-        if (okFallback) {
-          lastSentAt = Date.now();
-          lastSentPage = cleanPage;
-        }
-        return okFallback;
-      }
 
       if (res.ok) {
         lastSentAt = Date.now();
@@ -379,7 +265,6 @@
   function start({ page = "login" } = {}) {
     currentPage = String(page || "login").trim().toLowerCase();
     skipNextOffline = false;
-    bindAuthListener();
     loadUaHighEntropy();
     touchOpenTab();
 

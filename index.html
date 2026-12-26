@@ -6,11 +6,8 @@
   <title>Masuk — Sistem Pengaduan Disdukcapil</title>
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/login.css?v=sb3" />
+  <link rel="stylesheet" href="css/login.css?v=local1" />
 </head>
 <body>
   <main class="container">
@@ -184,16 +181,43 @@
           <span class="checkbox-label">Tetap masuk di perangkat ini</span>
         </label>
 
-        <div class="field recaptcha-field">
-          <div id="recaptcha-shell" class="recaptcha-shell" aria-describedby="recaptcha-error">
-            <div id="recaptcha-status" class="recaptcha-status">
-              <span class="recaptcha-status-spinner" aria-hidden="true"></span>
-              <span id="recaptcha-status-text">Memuat verifikasi reCAPTCHA...</span>
-              <button type="button" id="btn-recaptcha-retry" class="btn-recaptcha-retry" hidden>Muat ulang</button>
-            </div>
-            <div id="recaptcha-container" class="recaptcha-widget"></div>
+        <div class="field captcha-field" id="captcha-field">
+          <div class="label-row">
+            <label for="captcha-input">Verifikasi keamanan (Lokal)</label>
+            <button type="button" id="btn-captcha-refresh" class="link-muted captcha-refresh-link" aria-label="Muat ulang kode verifikasi">
+              Ganti kode
+            </button>
           </div>
-          <span class="field-error" id="recaptcha-error" aria-live="polite"></span>
+          <div id="captcha-shell" class="captcha-shell" aria-describedby="captcha-error">
+            <div class="captcha-preview-row">
+              <div id="captcha-status" class="captcha-status">
+                <span class="captcha-status-spinner" aria-hidden="true"></span>
+                <span id="captcha-status-text">Memuat kode verifikasi...</span>
+                <button type="button" id="btn-captcha-retry" class="btn-captcha-retry" hidden>Muat ulang</button>
+              </div>
+              <img
+                id="captcha-image"
+                class="captcha-image"
+                alt="Kode verifikasi keamanan lokal"
+                width="200"
+                height="56"
+                hidden
+              />
+            </div>
+            <input
+              type="text"
+              id="captcha-input"
+              name="captchaAnswer"
+              class="captcha-input"
+              maxlength="8"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="Ketik 5 karakter di atas"
+              aria-label="Kode verifikasi keamanan"
+            />
+          </div>
+          <span class="field-error" id="captcha-error" aria-live="polite"></span>
         </div>
 
         <button type="submit" id="submit-btn" class="btn-primary">
@@ -239,11 +263,8 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
-  <script src="js/env-config.js?v=sb5" defer></script>
-  <script src="js/supabase-client.js?v=sb5" defer></script>
-  <script src="js/device-tracker.js?v=sb5" defer></script>
-  <script src="js/data.js?v=sb5" defer></script>
-  <script src="js/auth.js?v=sb5" defer></script>
+  <script src="js/device-tracker.js?v=local1" defer></script>
+  <script src="js/data.js?v=local1" defer></script>
+  <script src="js/auth.js?v=local1" defer></script>
 </body>
 </html>

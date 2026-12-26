@@ -259,13 +259,48 @@
     { id: 5, role: "kadin", active: true }
   ];
 
-  function getSupabase() {
-    const sb = global.PortalSupabase;
-    return sb && sb.client ? sb.client : null;
+  async function localApiJson(path, { method = "GET", body = undefined } = {}) {
+    const opts = {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {}
+    };
+    if (body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+
+    let res;
+    try {
+      res = await fetch(path, opts);
+    } catch (_) {
+      throw new Error("Tidak dapat terhubung ke server lokal kantor. Pastikan server aktif.");
+    }
+
+    const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+    const payload = contentType.includes("application/json")
+      ? await res.json().catch(() => null)
+      : null;
+
+    if (!payload) {
+      throw new Error("Respons server lokal tidak valid. Pastikan server berjalan via 'npm start'.");
+    }
+
+    if (!res.ok || payload.ok === false) {
+      const err = new Error(payload.message || `Permintaan gagal (HTTP ${res.status}).`);
+      err.status = res.status;
+      err.reason = payload.reason || "";
+      err.code = payload.code || "";
+      err.payload = payload;
+      throw err;
+    }
+
+    return payload;
   }
 
   function isSupabaseReady() {
-    return Boolean(getSupabase());
+    return true;
   }
 
   function mapCitizenFromDb(row) {
@@ -615,65 +650,40 @@
   }
 
   // ==========================================================================
-  // Supabase Data Operations (Roles, Citizens, Complaints)
+  // Local Server Data Operations (Roles, Citizens, Complaints)
   // ==========================================================================
   async function fetchRoles() {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-    const { data, error } = await sb
-      .from("portal_roles")
-      .select("id, role, active")
-      .order("id", { ascending: true });
-    if (error) throw error;
-    const { list } = migrateRoles(data || []);
+    const res = await localApiJson("/api/roles");
+    const { list } = migrateRoles(res.data || []);
     return list;
   }
 
   async function updateRoleActive(roleKey, active) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const normalized = normalizeRoleKey(roleKey);
     if (!ROLE_META[normalized] || normalized === "admin") {
       throw new Error("Peran Admin tidak dapat dinonaktifkan.");
     }
-    const { data, error } = await sb
-      .from("portal_roles")
-      .update({ active: Boolean(active) })
-      .eq("role", normalized)
-      .select("id, role, active")
-      .single();
-    if (error) throw error;
-    return data;
+    const res = await localApiJson(`/api/roles/${encodeURIComponent(normalized)}`, {
+      method: "PATCH",
+      body: { active: Boolean(active) }
+    });
+    return res.data;
   }
 
   async function checkRoleActiveRemote(roleKey) {
     const normalized = normalizeRoleKey(roleKey);
     if (normalized === "admin") return true;
-    const sb = getSupabase();
-    if (!sb) return false;
-    const { data, error } = await sb
-      .from("portal_roles")
-      .select("active")
-      .eq("role", normalized)
-      .maybeSingle();
-    if (error) throw error;
-    return data ? Boolean(data.active) : false;
+    const roles = await fetchRoles();
+    const found = roles.find((r) => r.role === normalized);
+    return found ? Boolean(found.active) : false;
   }
 
   async function fetchCitizens() {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-    const { data, error } = await sb
-      .from("citizens")
-      .select("nik, nama, no_hp")
-      .order("created_at", { ascending: true });
-    if (error) throw error;
-    return dedupeCitizens((data || []).map(mapCitizenFromDb).filter(Boolean));
+    const res = await localApiJson("/api/citizens");
+    return dedupeCitizens((res.data || []).map(mapCitizenFromDb).filter(Boolean));
   }
 
   async function upsertCitizenRemote(citizen) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const row = mapCitizenToDb(citizen);
     if (row.nik.length !== INPUT_LIMITS.nikLength) {
       throw new Error("NIK harus terdiri dari 16 digit angka.");
@@ -688,74 +698,50 @@
       throw new Error(phoneCheck.message);
     }
     row.no_hp = phoneCheck.value;
-    const { data, error } = await sb
-      .from("citizens")
-      .upsert(row, { onConflict: "nik" })
-      .select("nik, nama, no_hp")
-      .single();
-    if (error) throw error;
-    return mapCitizenFromDb(data);
+    const res = await localApiJson(`/api/citizens/${encodeURIComponent(row.nik)}`, {
+      method: "PUT",
+      body: row
+    });
+    return mapCitizenFromDb(res.data);
   }
 
   async function deleteCitizenRemote(nik) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const normalized = normalizeNik(nik);
     if (normalized.length !== 16) return;
-    const { error } = await sb
-      .from("citizens")
-      .delete()
-      .eq("nik", normalized);
-    if (error) throw error;
+    await localApiJson(`/api/citizens/${encodeURIComponent(normalized)}`, {
+      method: "DELETE"
+    });
   }
 
   async function fetchComplaints() {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-    const { data, error } = await sb
-      .from("complaints")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data || []).map(mapComplaintFromDb).filter(Boolean);
+    const res = await localApiJson("/api/complaints");
+    return (res.data || []).map(mapComplaintFromDb).filter(Boolean);
   }
 
   async function generateNextTicketId(fallbackList = []) {
+    try {
+      const res = await localApiJson("/api/complaints/next-id");
+      if (res && res.nextId) return String(res.nextId);
+    } catch (_) {
+      // Fall back to client-side scan if endpoint transiently fails
+    }
+
     const year = new Date().getFullYear();
     const prefix = `TK-${year}-`;
     let maxSeq = 0;
-
-    const scanIds = (ids) => {
-      ids.forEach((id) => {
-        const match = String(id || "").match(/(\d+)$/);
+    if (Array.isArray(fallbackList)) {
+      fallbackList.forEach((c) => {
+        const match = String((c && c.id) || "").match(/(\d+)$/);
         if (match) {
           const num = parseInt(match[1], 10);
           if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
         }
       });
-    };
-
-    if (Array.isArray(fallbackList)) {
-      scanIds(fallbackList.map((c) => c && c.id));
     }
-
-    const sb = getSupabase();
-    if (sb) {
-      const { data, error } = await sb
-        .from("complaints")
-        .select("id")
-        .like("id", `${prefix}%`);
-      if (!error && Array.isArray(data)) {
-        scanIds(data.map((row) => row.id));
-      }
-    }
-
     return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
   }
 
   async function createComplaintRemote(complaint) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const payload = mapComplaintToDb(complaint);
     if (normalizeNik(payload.nik).length !== INPUT_LIMITS.nikLength) {
       throw new Error("NIK pelapor wajib terdiri dari 16 digit angka.");
@@ -775,38 +761,28 @@
       throw new Error(detailCheck.message);
     }
     payload.detail = detailCheck.value;
-    const { data, error } = await sb
-      .from("complaints")
-      .insert(payload)
-      .select("*")
-      .single();
-    if (error) throw error;
-    return mapComplaintFromDb(data);
+
+    const res = await localApiJson("/api/complaints", {
+      method: "POST",
+      body: payload
+    });
+    return mapComplaintFromDb(res.data);
   }
 
   async function updateComplaintRemote(complaint) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const payload = mapComplaintToDb(complaint);
     const { id, ...fields } = payload;
-    const { data, error } = await sb
-      .from("complaints")
-      .update(fields)
-      .eq("id", id)
-      .select("*")
-      .single();
-    if (error) throw error;
-    return mapComplaintFromDb(data);
+    const res = await localApiJson(`/api/complaints/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: fields
+    });
+    return mapComplaintFromDb(res.data);
   }
 
   async function deleteComplaintRemote(ticketId) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-    const { error } = await sb
-      .from("complaints")
-      .delete()
-      .eq("id", String(ticketId || ""));
-    if (error) throw error;
+    await localApiJson(`/api/complaints/${encodeURIComponent(String(ticketId || ""))}`, {
+      method: "DELETE"
+    });
   }
 
   // ==========================================================================
@@ -828,27 +804,17 @@
   }
 
   async function fetchUnitNotificationEmails() {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-    const { data, error } = await sb
-      .from("unit_notification_emails")
-      .select("id, unit_role, email, recipient_name, active, created_at, updated_at")
-      .order("created_at", { ascending: false });
-    if (error) throw error;
-    return (data || []).map(mapNotificationEmailFromDb).filter(Boolean);
+    const res = await localApiJson("/api/notification-emails");
+    return (res.data || []).map(mapNotificationEmailFromDb).filter(Boolean);
   }
 
   async function findNotificationEmailOwnerRemote(email) {
-    const sb = getSupabase();
     const cleanEmail = normalizeEmail(email);
-    if (!sb || !cleanEmail) return null;
-    const { data, error } = await sb
-      .from("unit_notification_emails")
-      .select("id, unit_role, email, recipient_name, active")
-      .eq("email", cleanEmail)
-      .maybeSingle();
-    if (error) throw error;
-    return mapNotificationEmailFromDb(data);
+    if (!cleanEmail) return null;
+    const res = await localApiJson(
+      `/api/notification-emails/lookup?email=${encodeURIComponent(cleanEmail)}`
+    );
+    return mapNotificationEmailFromDb(res.data);
   }
 
   function buildEmailAlreadyRegisteredError(email, ownerUnitRole, attemptedUnitRole) {
@@ -867,9 +833,6 @@
   }
 
   async function registerUnitNotificationEmailRemote({ unitRole, email, recipientName = "" }) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
-
     const normalizedUnit = normalizeRoleKey(unitRole);
     const unitMeta = getNotificationUnitMeta(normalizedUnit);
     if (!unitMeta) {
@@ -886,101 +849,56 @@
       .replace(/\s+/g, " ")
       .slice(0, 120);
 
-    // Pre-check across ALL units so the user gets an immediate, unit-specific message
-    const existingOwner = await findNotificationEmailOwnerRemote(cleanEmail);
-    if (existingOwner) {
-      throw buildEmailAlreadyRegisteredError(cleanEmail, existingOwner.unitRole, normalizedUnit);
-    }
-
-    const { data, error } = await sb
-      .from("unit_notification_emails")
-      .insert({
-        unit_role: normalizedUnit,
-        email: cleanEmail,
-        recipient_name: cleanName,
-        active: true
-      })
-      .select("id, unit_role, email, recipient_name, active, created_at, updated_at")
-      .single();
-
-    if (error) {
-      // Handle race condition against database UNIQUE (email) constraint
-      if (error.code === "23505" || /duplicate key|unique/i.test(String(error.message || ""))) {
-        let owner = null;
-        try {
-          owner = await findNotificationEmailOwnerRemote(cleanEmail);
-        } catch (_) {
-          owner = null;
+    try {
+      const res = await localApiJson("/api/notification-emails", {
+        method: "POST",
+        body: {
+          unitRole: normalizedUnit,
+          email: cleanEmail,
+          recipientName: cleanName
         }
+      });
+      return mapNotificationEmailFromDb(res.data);
+    } catch (err) {
+      if (err && err.code === "EMAIL_ALREADY_REGISTERED") {
         throw buildEmailAlreadyRegisteredError(
           cleanEmail,
-          owner ? owner.unitRole : "",
+          (err.payload && err.payload.ownerUnitRole) || "",
           normalizedUnit
         );
       }
-      if (error.code === "42501") {
-        throw new Error("Anda tidak memiliki izin mendaftarkan email untuk unit tersebut.");
-      }
-      throw error;
+      throw err;
     }
-
-    return mapNotificationEmailFromDb(data);
   }
 
   async function toggleUnitNotificationEmailRemote(id, active) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const numericId = Number(id);
     if (!Number.isFinite(numericId) || numericId <= 0) {
       throw new Error("ID email notifikasi tidak valid.");
     }
-    const { data, error } = await sb
-      .from("unit_notification_emails")
-      .update({ active: Boolean(active) })
-      .eq("id", numericId)
-      .select("id, unit_role, email, recipient_name, active, created_at, updated_at")
-      .single();
-    if (error) throw error;
-    return mapNotificationEmailFromDb(data);
+    const res = await localApiJson(`/api/notification-emails/${numericId}`, {
+      method: "PATCH",
+      body: { active: Boolean(active) }
+    });
+    return mapNotificationEmailFromDb(res.data);
   }
 
   async function deleteUnitNotificationEmailRemote(id) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const numericId = Number(id);
     if (!Number.isFinite(numericId) || numericId <= 0) {
       throw new Error("ID email notifikasi tidak valid.");
     }
-    const { error } = await sb
-      .from("unit_notification_emails")
-      .delete()
-      .eq("id", numericId);
-    if (error) throw error;
-  }
-
-  async function getSupabaseAccessToken() {
-    const sb = getSupabase();
-    if (!sb) return "";
-    try {
-      const { data } = await sb.auth.getSession();
-      return String(data?.session?.access_token || "").trim();
-    } catch (_) {
-      return "";
-    }
+    await localApiJson(`/api/notification-emails/${numericId}`, {
+      method: "DELETE"
+    });
   }
 
   async function fetchEmailServiceStatus() {
-    const token = await getSupabaseAccessToken();
-    if (!token) {
-      return { ok: false, configured: false, provider: "none", providerLabel: "Sesi tidak aktif" };
-    }
     try {
       const res = await fetch("/api/notify-email", {
         method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`
-        },
-        credentials: "same-origin"
+        credentials: "same-origin",
+        cache: "no-store"
       });
       const contentType = String(res.headers.get("content-type") || "").toLowerCase();
       if (!contentType.includes("application/json")) {
@@ -1003,16 +921,14 @@
   }
 
   async function sendTicketNotificationEmail({ ticketId, eventType = "new_ticket", actionNote = "" }) {
-    const token = await getSupabaseAccessToken();
-    if (!token || !ticketId) {
-      return { ok: false, skipped: true, reason: "no_session", sentCount: 0 };
+    if (!ticketId) {
+      return { ok: false, skipped: true, reason: "no_ticket", sentCount: 0 };
     }
     try {
       const res = await fetch("/api/notify-email", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
+          "Content-Type": "application/json"
         },
         credentials: "same-origin",
         body: JSON.stringify({
@@ -1033,23 +949,18 @@
         ok: false,
         reason: "network_error",
         sentCount: 0,
-        message: "Gagal menghubungi layanan notifikasi email."
+        message: "Gagal menghubungi layanan notifikasi email lokal."
       };
     }
   }
 
   async function sendTestNotificationEmail(emailId) {
-    const token = await getSupabaseAccessToken();
-    if (!token) {
-      throw new Error("Sesi login tidak aktif. Silakan masuk kembali.");
-    }
     let res;
     try {
       res = await fetch("/api/notify-email", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
+          "Content-Type": "application/json"
         },
         credentials: "same-origin",
         body: JSON.stringify({
@@ -1066,7 +977,7 @@
       : null;
     if (!payload) {
       throw new Error(
-        "Layanan /api/notify-email tidak tersedia. Jalankan aplikasi melalui 'npm run dev' atau Vercel."
+        "Layanan /api/notify-email tidak tersedia. Pastikan server lokal berjalan via 'npm start'."
       );
     }
     if (!res.ok || !payload.ok) {
@@ -1135,44 +1046,26 @@
   }
 
   async function fetchDeviceActivities({ limit = 200 } = {}) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const safeLimit = Math.max(1, Math.min(500, Number(limit) || 200));
-    const { data, error } = await sb
-      .from("device_activity")
-      .select(
-        "device_id, device_type, device_name, os_name, browser_name, browser_version, screen_info, timezone, language, ip_address, location_label, last_role, current_page, is_online, first_seen_at, session_started_at, last_seen_at, visit_count, recent_sessions"
-      )
-      .order("last_seen_at", { ascending: false })
-      .limit(safeLimit);
-    if (error) throw error;
-    return (data || []).map(mapDeviceActivityFromDb).filter(Boolean);
+    const res = await localApiJson(`/api/device-activity?limit=${safeLimit}`);
+    return (res.data || []).map(mapDeviceActivityFromDb).filter(Boolean);
   }
 
   async function deleteDeviceActivityRemote(deviceId) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const cleanId = String(deviceId || "").trim();
     if (!cleanId) return;
-    const { error } = await sb
-      .from("device_activity")
-      .delete()
-      .eq("device_id", cleanId);
-    if (error) throw error;
+    await localApiJson(`/api/device-activity/${encodeURIComponent(cleanId)}`, {
+      method: "DELETE"
+    });
   }
 
   async function pruneOldDeviceActivitiesRemote(olderThanDays = 30) {
-    const sb = getSupabase();
-    if (!sb) throw new Error("Koneksi Supabase belum siap.");
     const days = Math.max(1, Math.min(365, Number(olderThanDays) || 30));
-    const cutoffIso = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-    const { data, error } = await sb
-      .from("device_activity")
-      .delete()
-      .lt("last_seen_at", cutoffIso)
-      .select("device_id");
-    if (error) throw error;
-    return Array.isArray(data) ? data.length : 0;
+    const res = await localApiJson("/api/device-activity/prune", {
+      method: "POST",
+      body: { olderThanDays: days }
+    });
+    return Number(res.removed || 0);
   }
 
   function loadRoles() {
@@ -1565,68 +1458,53 @@
         // Proceed with logout even if presence update fails
       }
     }
-    const sb = getSupabase();
-    if (sb) {
-      try {
-        await sb.auth.signOut({ scope: "local" });
-      } catch (_) {
-        // Proceed with local cleanup even if offline
-      }
+    try {
+      await fetch("/api/logout", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+    } catch (_) {
+      // Proceed with local cleanup even if server is unreachable
     }
     clearSession();
-    if (global.PortalSupabase && typeof global.PortalSupabase.clearPersistMode === "function") {
-      global.PortalSupabase.clearPersistMode();
-    }
   }
 
   async function restoreSession() {
-    const sb = getSupabase();
-    if (!sb) {
-      clearSession();
-      return { ok: false, reason: "supabase_unavailable", session: null };
-    }
-
     try {
-      const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
-      if (sessionErr || !sessionData || !sessionData.session) {
+      const res = await fetch("/api/session", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.includes("application/json")) {
         clearSession();
-        return { ok: false, reason: "none", session: null };
+        return { ok: false, reason: "network_error", session: null };
+      }
+      const data = await res.json();
+      if (!data || !data.ok || !data.session) {
+        clearSession();
+        return {
+          ok: false,
+          reason: (data && data.reason) || "none",
+          session: null
+        };
       }
 
-      const { data: userData, error: userErr } = await sb.auth.getUser();
-      if (userErr || !userData || !userData.user) {
-        await logout();
-        return { ok: false, reason: "none", session: null };
-      }
-
-      const user = userData.user;
-      const roleKey = normalizeRoleKey(
-        (user.app_metadata && user.app_metadata.portal_role) || ""
-      );
+      const roleKey = normalizeRoleKey(data.session.role);
       const meta = ROLE_META[roleKey];
       if (!meta) {
-        await logout();
+        clearSession();
         return { ok: false, reason: "invalid_role", session: null };
       }
 
-      const active = await checkRoleActiveRemote(roleKey);
-      if (!active) {
-        await logout();
-        return { ok: false, reason: "role_inactive", session: null };
-      }
-
-      const remember =
-        global.PortalSupabase && typeof global.PortalSupabase.getRememberMode === "function"
-          ? global.PortalSupabase.getRememberMode()
-          : false;
-      const existing = getSession();
       const sessionObj = {
         role: roleKey,
         name: meta.badge,
-        userId: user.id,
-        loggedInAt: (existing && existing.role === roleKey && existing.loggedInAt) || formatDateTime()
+        userId: data.session.userId || `local_${roleKey}`,
+        loggedInAt: data.session.loggedInAt || formatDateTime()
       };
-      saveSession(sessionObj, remember);
+      saveSession(sessionObj, Boolean(data.session.remember));
       return { ok: true, reason: "ok", session: sessionObj };
     } catch (err) {
       return { ok: false, reason: "network_error", session: null, error: err };
@@ -1810,7 +1688,48 @@
     });
   }
 
-  async function attemptLogin(role, password, { remember = false, recaptchaToken = "" } = {}) {
+  function applyServerGuardSnapshot(serverGuard) {
+    if (!serverGuard || typeof serverGuard !== "object") return getLoginGuardStatus();
+    const now = Date.now();
+    const lockedUntil = serverGuard.isLocked
+      ? Math.max(Number(serverGuard.lockedUntil) || 0, now + (Number(serverGuard.remainingMs) || 0))
+      : 0;
+    const nextState = sanitizeLoginGuardState(
+      {
+        attempts: Number(serverGuard.attempts) || 0,
+        lockoutLevel: Number(serverGuard.lockoutLevel) || 0,
+        lockedUntil,
+        lastFailedAt: lockedUntil > 0 || Number(serverGuard.attempts) > 0 ? now : 0
+      },
+      now
+    );
+    persistLoginGuardState(nextState);
+    return buildLoginGuardStatus(nextState);
+  }
+
+  async function syncServerLoginGuard() {
+    try {
+      const res = await fetch("/api/login-guard", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!res.ok) return getLoginGuardStatus();
+      const data = await res.json();
+      if (data && data.ok && data.guard) {
+        return applyServerGuardSnapshot(data.guard);
+      }
+    } catch (_) {
+      // ignore transient network errors
+    }
+    return getLoginGuardStatus();
+  }
+
+  async function attemptLogin(
+    role,
+    password,
+    { remember = false, captchaId = "", captchaAnswer = "" } = {}
+  ) {
     const guard = getLoginGuardStatus();
     if (guard.isLocked) {
       return {
@@ -1832,17 +1751,6 @@
       };
     }
 
-    const cleanRecaptchaToken = typeof recaptchaToken === "string" ? recaptchaToken.trim() : "";
-    if (!cleanRecaptchaToken) {
-      return {
-        ok: false,
-        reason: "recaptcha_required",
-        message: "Silakan centang verifikasi reCAPTCHA terlebih dahulu.",
-        account: null,
-        guard
-      };
-    }
-
     if (
       typeof password !== "string" ||
       password.length === 0 ||
@@ -1857,17 +1765,6 @@
       };
     }
 
-    const sb = getSupabase();
-    if (!sb) {
-      return {
-        ok: false,
-        reason: "network_error",
-        message: "Konfigurasi Supabase belum termuat. Periksa koneksi internet Anda.",
-        account: null,
-        guard
-      };
-    }
-
     let apiRes;
     try {
       apiRes = await fetch("/api/login", {
@@ -1879,14 +1776,16 @@
         body: JSON.stringify({
           role: normalizedRole,
           password,
-          recaptchaToken: cleanRecaptchaToken
+          remember: Boolean(remember),
+          captchaId: String(captchaId || "").trim(),
+          captchaAnswer: String(captchaAnswer || "").trim()
         })
       });
     } catch (_) {
       return {
         ok: false,
         reason: "network_error",
-        message: "Tidak dapat terhubung ke server verifikasi login. Periksa koneksi internet Anda.",
+        message: "Tidak dapat terhubung ke server host lokal. Pastikan server berjalan.",
         account: null,
         guard
       };
@@ -1907,135 +1806,72 @@
         ok: false,
         reason: "api_unavailable",
         message:
-          "Layanan verifikasi reCAPTCHA (/api/login) tidak tersedia. Jalankan aplikasi melalui 'npm run dev', 'npx vercel dev', atau deployment Vercel.",
+          "Layanan autentikasi lokal (/api/login) tidak tersedia. Jalankan server melalui 'npm start' atau 'npm run dev'.",
         account: null,
         guard
       };
     }
+
+    const syncedGuard = apiData.guard ? applyServerGuardSnapshot(apiData.guard) : guard;
 
     if (!apiRes.ok || !apiData.ok) {
       const reason = String(apiData.reason || "");
       const message = String(apiData.message || "");
 
+      if (reason === "locked" || syncedGuard.isLocked) {
+        return {
+          ok: false,
+          reason: "locked",
+          message: message || "Terlalu banyak percobaan gagal.",
+          account: null,
+          guard: syncedGuard
+        };
+      }
+
       if (
-        reason === "recaptcha_required" ||
-        reason === "recaptcha_failed" ||
-        reason === "recaptcha_expired" ||
-        reason === "recaptcha_hostname_mismatch" ||
-        reason === "recaptcha_unavailable" ||
+        reason === "captcha_required" ||
+        reason === "captcha_failed" ||
+        reason === "captcha_expired" ||
+        reason === "role_inactive" ||
+        reason === "rate_limited" ||
         reason === "server_config_error"
       ) {
         return {
           ok: false,
           reason,
-          message: message || "Verifikasi reCAPTCHA gagal. Silakan centang ulang.",
+          message,
           account: null,
-          guard
+          guard: syncedGuard
         };
       }
 
-      if (reason === "rate_limited" || apiRes.status === 429) {
-        return {
-          ok: false,
-          reason: "rate_limited",
-          message:
-            message || "Terlalu banyak permintaan masuk ke server. Tunggu sebentar lalu coba lagi.",
-          account: null,
-          guard
-        };
-      }
-
-      if (reason === "network_error" || apiRes.status >= 500) {
+      if (apiRes.status >= 500) {
         return {
           ok: false,
           reason: "network_error",
-          message: message || "Tidak dapat terhubung ke server autentikasi. Coba lagi beberapa saat.",
+          message: message || "Terjadi kesalahan pada server lokal.",
           account: null,
-          guard
+          guard: syncedGuard
         };
       }
 
-      const nextGuard = recordFailedLoginAttempt();
       return {
         ok: false,
-        reason: nextGuard.isLocked ? "locked" : "invalid_credentials",
+        reason: "invalid_credentials",
+        message: message || "Kata sandi tidak sesuai.",
         account: null,
-        guard: nextGuard
-      };
-    }
-
-    const sessionPayload = apiData.session || {};
-    if (!sessionPayload.access_token || !sessionPayload.refresh_token) {
-      return {
-        ok: false,
-        reason: "network_error",
-        message: "Sesi autentikasi dari server tidak lengkap. Silakan coba lagi.",
-        account: null,
-        guard
-      };
-    }
-
-    if (global.PortalSupabase && typeof global.PortalSupabase.setRememberMode === "function") {
-      global.PortalSupabase.setRememberMode(Boolean(remember));
-    }
-
-    let sessionResult;
-    try {
-      sessionResult = await sb.auth.setSession({
-        access_token: sessionPayload.access_token,
-        refresh_token: sessionPayload.refresh_token
-      });
-    } catch (_) {
-      return {
-        ok: false,
-        reason: "network_error",
-        message: "Gagal menyimpan sesi autentikasi. Silakan coba lagi.",
-        account: null,
-        guard
-      };
-    }
-
-    if (sessionResult.error || !sessionResult.data || !sessionResult.data.user) {
-      return {
-        ok: false,
-        reason: "network_error",
-        message: "Sesi autentikasi tidak valid. Silakan coba masuk kembali.",
-        account: null,
-        guard
-      };
-    }
-
-    // Verify role is active in portal_roles
-    try {
-      const active = await checkRoleActiveRemote(normalizedRole);
-      if (!active) {
-        await logout();
-        return {
-          ok: false,
-          reason: "role_inactive",
-          account: null,
-          guard
-        };
-      }
-    } catch (_) {
-      await logout();
-      return {
-        ok: false,
-        reason: "network_error",
-        message: "Gagal memverifikasi status peran di database Supabase.",
-        account: null,
-        guard
+        guard: syncedGuard
       };
     }
 
     resetLoginGuard();
-    const user = sessionResult.data.user;
+    const sessionData = apiData.session || {};
     const account = {
       role: normalizedRole,
       name: meta.badge,
       label: meta.label,
       badge: meta.badge,
-      userId: user.id
+      userId: sessionData.userId || `local_${normalizedRole}`
     };
 
     saveSession(
@@ -2043,7 +1879,7 @@
         role: account.role,
         name: account.name,
         userId: account.userId,
-        loggedInAt: formatDateTime()
+        loggedInAt: sessionData.loggedInAt || formatDateTime()
       },
       Boolean(remember)
     );
@@ -2086,6 +1922,7 @@
     LOGIN_GUARD_CONFIG,
     isSupabaseReady,
     getLoginGuardStatus,
+    syncServerLoginGuard,
     attemptLogin,
     resetLoginGuard,
     restoreSession,

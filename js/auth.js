@@ -17,27 +17,30 @@
   const activeSessionPanel = document.getElementById("active-session-panel");
   const activeSessionRoleEl = document.getElementById("active-session-role");
   const btnSessionLogout = document.getElementById("btn-session-logout");
-  const recaptchaShell = document.getElementById("recaptcha-shell");
-  const recaptchaStatus = document.getElementById("recaptcha-status");
-  const recaptchaStatusText = document.getElementById("recaptcha-status-text");
-  const recaptchaRetryBtn = document.getElementById("btn-recaptcha-retry");
-  const recaptchaContainer = document.getElementById("recaptcha-container");
-  const recaptchaError = document.getElementById("recaptcha-error");
+
+  // Local Offline SVG CAPTCHA elements
+  const captchaField = document.getElementById("captcha-field");
+  const captchaShell = document.getElementById("captcha-shell");
+  const captchaStatus = document.getElementById("captcha-status");
+  const captchaStatusText = document.getElementById("captcha-status-text");
+  const captchaRetryBtn = document.getElementById("btn-captcha-retry");
+  const captchaRefreshBtn = document.getElementById("btn-captcha-refresh");
+  const captchaImage = document.getElementById("captcha-image");
+  const captchaInput = document.getElementById("captcha-input");
+  const captchaError = document.getElementById("captcha-error");
 
   const ADMIN_CONTACT_PHONE = "0812-5861-8494";
   const LOGIN_GUARD_STORAGE_KEY = "portal_pengaduan_login_guard";
   const SESSION_STORAGE_KEY = "portal_pengaduan_session";
-  const RECAPTCHA_SCRIPT_ID = "portal-google-recaptcha-script";
-  const RECAPTCHA_LOAD_CALLBACK = "onPortalRecaptchaLoad";
 
   let isSubmitting = false;
   let isLockedOut = false;
   let lockoutTimerId = null;
   let copyResetTimer = null;
-  let recaptchaWidgetId = null;
-  let recaptchaToken = "";
-  let recaptchaScriptRequested = false;
-  let recaptchaLoadTimeoutId = null;
+
+  let captchaEnabled = true;
+  let captchaId = "";
+  let isLoadingCaptcha = false;
 
   function showBanner(message, variant = "info", htmlContent = null) {
     if (htmlContent !== null) {
@@ -127,209 +130,100 @@
     }
   }
 
-  function getRecaptchaSiteKey() {
-    const fromSupabase =
-      window.PortalSupabase && typeof window.PortalSupabase.RECAPTCHA_SITE_KEY === "string"
-        ? window.PortalSupabase.RECAPTCHA_SITE_KEY
-        : "";
-    const fromConfig =
-      window.__PORTAL_CONFIG__ && typeof window.__PORTAL_CONFIG__.RECAPTCHA_SITE_KEY === "string"
-        ? window.__PORTAL_CONFIG__.RECAPTCHA_SITE_KEY
-        : "";
-    return String(fromSupabase || fromConfig || "").trim();
-  }
-
-  function setRecaptchaError(message) {
-    if (recaptchaError) {
-      recaptchaError.textContent = message;
+  function setCaptchaError(message) {
+    if (captchaError) {
+      captchaError.textContent = message;
     }
-    if (!recaptchaShell) return;
+    if (!captchaShell) return;
     if (message) {
-      recaptchaShell.setAttribute("aria-invalid", "true");
+      captchaShell.setAttribute("aria-invalid", "true");
     } else {
-      recaptchaShell.removeAttribute("aria-invalid");
+      captchaShell.removeAttribute("aria-invalid");
     }
   }
 
-  function setRecaptchaDisabled(disabled) {
-    if (!recaptchaShell) return;
-    recaptchaShell.classList.toggle("is-disabled", Boolean(disabled));
-  }
-
-  function clearRecaptchaLoadTimeout() {
-    if (recaptchaLoadTimeoutId) {
-      clearTimeout(recaptchaLoadTimeoutId);
-      recaptchaLoadTimeoutId = null;
+  function setCaptchaDisabled(disabled) {
+    if (captchaShell) {
+      captchaShell.classList.toggle("is-disabled", Boolean(disabled));
+    }
+    if (captchaInput) {
+      captchaInput.disabled = Boolean(disabled);
+    }
+    if (captchaRefreshBtn) {
+      captchaRefreshBtn.disabled = Boolean(disabled);
     }
   }
 
-  function setRecaptchaStatusUI({ visible = true, message = "", isError = false, showRetry = false }) {
-    if (!recaptchaStatus) return;
-    recaptchaStatus.hidden = !visible;
-    recaptchaStatus.classList.toggle("is-error", Boolean(isError));
-    if (recaptchaStatusText && message) {
-      recaptchaStatusText.textContent = message;
+  function setCaptchaStatusUI({ visible = true, message = "", isError = false, showRetry = false }) {
+    if (!captchaStatus) return;
+    captchaStatus.hidden = !visible;
+    captchaStatus.classList.toggle("is-error", Boolean(isError));
+    if (captchaStatusText && message) {
+      captchaStatusText.textContent = message;
     }
-    if (recaptchaRetryBtn) {
-      recaptchaRetryBtn.hidden = !showRetry;
-    }
-  }
-
-  function getRecaptchaResponseToken() {
-    if (
-      recaptchaWidgetId !== null &&
-      window.grecaptcha &&
-      typeof window.grecaptcha.getResponse === "function"
-    ) {
-      try {
-        const liveToken = String(window.grecaptcha.getResponse(recaptchaWidgetId) || "").trim();
-        recaptchaToken = liveToken;
-        return liveToken;
-      } catch (_) {
-        return recaptchaToken;
-      }
-    }
-    return recaptchaToken;
-  }
-
-  function resetRecaptcha() {
-    recaptchaToken = "";
-    if (
-      recaptchaWidgetId !== null &&
-      window.grecaptcha &&
-      typeof window.grecaptcha.reset === "function"
-    ) {
-      try {
-        window.grecaptcha.reset(recaptchaWidgetId);
-      } catch (_) {
-        // Ignore reset failure if widget was unmounted
-      }
+    if (captchaRetryBtn) {
+      captchaRetryBtn.hidden = !showRetry;
     }
   }
 
-  function renderRecaptchaWidget() {
-    if (!recaptchaContainer || recaptchaWidgetId !== null) return true;
-    if (!window.grecaptcha || typeof window.grecaptcha.render !== "function") return false;
+  async function loadLocalCaptcha({ clearInput = true } = {}) {
+    if (!captchaField || !captchaImage) return;
+    if (isLoadingCaptcha) return;
+    isLoadingCaptcha = true;
 
-    const siteKey = getRecaptchaSiteKey();
-    if (!siteKey) {
-      clearRecaptchaLoadTimeout();
-      setRecaptchaStatusUI({
-        visible: true,
-        message: "RECAPTCHA_SITE_KEY belum dikonfigurasi.",
-        isError: true,
-        showRetry: false
-      });
-      return false;
+    captchaId = "";
+    if (clearInput && captchaInput) {
+      captchaInput.value = "";
     }
-
-    try {
-      recaptchaWidgetId = window.grecaptcha.render(recaptchaContainer, {
-        sitekey: siteKey,
-        theme: "dark",
-        size: "normal",
-        callback(token) {
-          recaptchaToken = String(token || "").trim();
-          setRecaptchaError("");
-          hideBanner();
-        },
-        "expired-callback"() {
-          recaptchaToken = "";
-          setRecaptchaError("Verifikasi reCAPTCHA kedaluwarsa. Silakan centang ulang.");
-        },
-        "error-callback"() {
-          recaptchaToken = "";
-          setRecaptchaError("Kendala koneksi pada widget reCAPTCHA. Silakan coba lagi.");
-        }
-      });
-      clearRecaptchaLoadTimeout();
-      setRecaptchaStatusUI({ visible: false });
-      return true;
-    } catch (_) {
-      clearRecaptchaLoadTimeout();
-      setRecaptchaStatusUI({
-        visible: true,
-        message: "Gagal merender widget reCAPTCHA.",
-        isError: true,
-        showRetry: true
-      });
-      return false;
-    }
-  }
-
-  function loadRecaptchaScript({ forceReload = false } = {}) {
-    if (!recaptchaContainer) return;
-
-    const siteKey = getRecaptchaSiteKey();
-    if (!siteKey) {
-      setRecaptchaStatusUI({
-        visible: true,
-        message: "RECAPTCHA_SITE_KEY belum diatur pada konfigurasi aplikasi.",
-        isError: true,
-        showRetry: false
-      });
-      return;
-    }
-
-    if (recaptchaWidgetId !== null) {
-      setRecaptchaStatusUI({ visible: false });
-      return;
-    }
-
-    if (window.grecaptcha && typeof window.grecaptcha.render === "function") {
-      renderRecaptchaWidget();
-      return;
-    }
-
-    if (forceReload) {
-      const existing = document.getElementById(RECAPTCHA_SCRIPT_ID);
-      if (existing) existing.remove();
-      recaptchaScriptRequested = false;
-    }
-
-    if (recaptchaScriptRequested) return;
-
-    recaptchaScriptRequested = true;
-    setRecaptchaStatusUI({
+    captchaImage.hidden = true;
+    setCaptchaStatusUI({
       visible: true,
-      message: "Memuat verifikasi reCAPTCHA...",
+      message: "Memuat kode verifikasi...",
       isError: false,
       showRetry: false
     });
 
-    window[RECAPTCHA_LOAD_CALLBACK] = () => {
-      renderRecaptchaWidget();
-    };
-
-    clearRecaptchaLoadTimeout();
-    recaptchaLoadTimeoutId = setTimeout(() => {
-      if (recaptchaWidgetId === null) {
-        recaptchaScriptRequested = false;
-        setRecaptchaStatusUI({
-          visible: true,
-          message: "Waktu muat reCAPTCHA habis. Periksa koneksi internet Anda.",
-          isError: true,
-          showRetry: true
-        });
+    try {
+      const res = await fetch("/api/captcha", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+      if (!res.ok || !contentType.includes("application/json")) {
+        throw new Error("Server lokal tidak merespons CAPTCHA.");
       }
-    }, 12000);
+      const data = await res.json();
+      if (!data.ok) {
+        throw new Error(data.message || "Gagal memuat kode verifikasi.");
+      }
 
-    const script = document.createElement("script");
-    script.id = RECAPTCHA_SCRIPT_ID;
-    script.src = `https://www.google.com/recaptcha/api.js?onload=${RECAPTCHA_LOAD_CALLBACK}&render=explicit&hl=id`;
-    script.async = true;
-    script.defer = true;
-    script.onerror = () => {
-      clearRecaptchaLoadTimeout();
-      recaptchaScriptRequested = false;
-      setRecaptchaStatusUI({
+      if (data.enabled === false) {
+        captchaEnabled = false;
+        captchaField.hidden = true;
+        setCaptchaError("");
+        return;
+      }
+
+      captchaEnabled = true;
+      captchaField.hidden = false;
+      captchaId = String(data.captchaId || "");
+      captchaImage.src = String(data.svgDataUrl || "");
+      captchaImage.hidden = false;
+      setCaptchaStatusUI({ visible: false });
+    } catch (err) {
+      captchaImage.hidden = true;
+      setCaptchaStatusUI({
         visible: true,
-        message: "Gagal memuat Google reCAPTCHA. Periksa koneksi atau pemblokir skrip.",
+        message:
+          (err && err.message) ||
+          "Gagal memuat kode verifikasi lokal. Pastikan server berjalan via 'npm start'.",
         isError: true,
         showRetry: true
       });
-    };
-    document.head.appendChild(script);
+    } finally {
+      isLoadingCaptcha = false;
+    }
   }
 
   function getSelectedRole() {
@@ -397,16 +291,16 @@
 
     if (!wasLocked) {
       passwordInput.value = "";
+      if (captchaInput) captchaInput.value = "";
       setPasswordVisibility(false);
       setFieldError(passwordInput, passwordError, "");
-      setRecaptchaError("");
-      resetRecaptcha();
+      setCaptchaError("");
     }
 
     passwordInput.disabled = true;
     togglePasswordBtn.disabled = true;
     submitBtn.disabled = true;
-    setRecaptchaDisabled(true);
+    setCaptchaDisabled(true);
     submitBtn.classList.add("is-locked");
     btnSpinner.hidden = true;
 
@@ -427,13 +321,16 @@
       passwordInput.disabled = false;
       togglePasswordBtn.disabled = false;
       submitBtn.disabled = false;
-      setRecaptchaDisabled(false);
+      setCaptchaDisabled(false);
       submitBtn.classList.remove("is-locked");
       btnText.textContent = getIdleSubmitLabel();
     }
 
     if (notifyUnlocked) {
       showBanner("Kunci sementara berakhir. Silakan masukkan kata sandi kembali.", "info");
+      if (captchaEnabled) {
+        loadLocalCaptcha({ clearInput: true });
+      }
       if (forgotModal && forgotModal.hidden) {
         passwordInput.focus();
       }
@@ -485,7 +382,9 @@
       activeSessionPanel.hidden = true;
     }
     form.hidden = false;
-    loadRecaptchaScript();
+    if (captchaEnabled && !captchaId && !isLoadingCaptcha) {
+      loadLocalCaptcha({ clearInput: false });
+    }
     return false;
   }
 
@@ -537,10 +436,33 @@
     hideBanner();
   });
 
-  if (recaptchaRetryBtn) {
-    recaptchaRetryBtn.addEventListener("click", () => {
-      setRecaptchaError("");
-      loadRecaptchaScript({ forceReload: true });
+  if (captchaInput) {
+    captchaInput.addEventListener("input", () => {
+      const cleaned = captchaInput.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 6);
+      if (captchaInput.value !== cleaned) {
+        captchaInput.value = cleaned;
+      }
+      if (captchaError && captchaError.textContent) {
+        setCaptchaError("");
+      }
+      hideBanner();
+    });
+  }
+
+  if (captchaRefreshBtn) {
+    captchaRefreshBtn.addEventListener("click", () => {
+      if (isLockedOut || isSubmitting) return;
+      setCaptchaError("");
+      loadLocalCaptcha({ clearInput: true }).then(() => {
+        if (captchaInput && !captchaInput.disabled) captchaInput.focus();
+      });
+    });
+  }
+
+  if (captchaRetryBtn) {
+    captchaRetryBtn.addEventListener("click", () => {
+      setCaptchaError("");
+      loadLocalCaptcha({ clearInput: true });
     });
   }
 
@@ -558,19 +480,22 @@
 
     const selectedRole = getSelectedRole();
     const passwordValue = passwordInput.value;
-    const captchaToken = getRecaptchaResponseToken();
+    const captchaAnswer = captchaInput ? captchaInput.value.trim().toUpperCase() : "";
+
     const rMsg = validateRole(selectedRole);
     const pMsg = validatePassword(passwordValue);
     let cMsg = "";
-    if (recaptchaWidgetId === null) {
-      cMsg = "Widget reCAPTCHA belum siap. Tunggu sebentar atau klik Muat ulang.";
-    } else if (!captchaToken) {
-      cMsg = 'Silakan centang kotak "Saya bukan robot" terlebih dahulu.';
+    if (captchaEnabled) {
+      if (!captchaId) {
+        cMsg = "Kode verifikasi belum siap. Klik Ganti kode untuk memuat ulang.";
+      } else if (!captchaAnswer) {
+        cMsg = "Masukkan kode verifikasi keamanan terlebih dahulu.";
+      }
     }
 
     setRoleError(rMsg);
     setFieldError(passwordInput, passwordError, pMsg);
-    setRecaptchaError(cMsg);
+    setCaptchaError(cMsg);
 
     if (rMsg) {
       if (roleRadios[0]) roleRadios[0].focus();
@@ -581,20 +506,18 @@
       return;
     }
     if (cMsg) {
-      if (recaptchaRetryBtn && !recaptchaRetryBtn.hidden) {
-        recaptchaRetryBtn.focus();
-      }
+      if (captchaInput && !captchaInput.disabled) captchaInput.focus();
       return;
     }
 
     const remember = Boolean(rememberInput && rememberInput.checked);
-    const verifyDelayMs = guardBefore ? Math.min(guardBefore.nextDelayMs, 600) : 200;
+    const verifyDelayMs = guardBefore ? Math.min(guardBefore.nextDelayMs, 450) : 160;
 
     isSubmitting = true;
     passwordInput.disabled = true;
     togglePasswordBtn.disabled = true;
     submitBtn.disabled = true;
-    setRecaptchaDisabled(true);
+    setCaptchaDisabled(true);
     btnText.textContent = "Memverifikasi...";
     btnSpinner.hidden = false;
 
@@ -604,7 +527,8 @@
         window.PortalData && typeof window.PortalData.attemptLogin === "function"
           ? await window.PortalData.attemptLogin(selectedRole, passwordValue, {
               remember,
-              recaptchaToken: captchaToken
+              captchaId,
+              captchaAnswer
             })
           : {
               ok: false,
@@ -622,8 +546,6 @@
       if (!result.ok) {
         isSubmitting = false;
         btnSpinner.hidden = true;
-        // Google reCAPTCHA tokens are single-use; always reset after any failed attempt
-        resetRecaptcha();
 
         if (result.reason === "locked" && result.guard) {
           applyLockoutUI(result.guard);
@@ -633,18 +555,21 @@
         passwordInput.disabled = false;
         togglePasswordBtn.disabled = false;
         submitBtn.disabled = false;
-        setRecaptchaDisabled(false);
+        setCaptchaDisabled(false);
         btnText.textContent = getIdleSubmitLabel();
 
+        // Local CAPTCHA challenges are single-use; reload fresh code after any failed submit
+        if (captchaEnabled) {
+          await loadLocalCaptcha({ clearInput: true });
+        }
+
         if (
-          result.reason === "recaptcha_required" ||
-          result.reason === "recaptcha_failed" ||
-          result.reason === "recaptcha_expired" ||
-          result.reason === "recaptcha_hostname_mismatch"
+          result.reason === "captcha_required" ||
+          result.reason === "captcha_failed" ||
+          result.reason === "captcha_expired"
         ) {
-          setRecaptchaError(
-            result.message || "Verifikasi reCAPTCHA gagal. Silakan centang ulang."
-          );
+          setCaptchaError(result.message || "Kode verifikasi tidak sesuai. Silakan coba lagi.");
+          if (captchaInput) captchaInput.focus();
           return;
         }
 
@@ -656,12 +581,11 @@
         if (
           result.reason === "network_error" ||
           result.reason === "rate_limited" ||
-          result.reason === "recaptcha_unavailable" ||
           result.reason === "server_config_error" ||
           result.reason === "api_unavailable"
         ) {
           showBanner(
-            result.message || "Gagal terhubung ke server autentikasi. Silakan coba lagi.",
+            result.message || "Gagal terhubung ke server autentikasi lokal. Silakan coba lagi.",
             "error"
           );
           return;
@@ -695,17 +619,19 @@
 
       setTimeout(() => {
         window.location.href = "pengaduan.html";
-      }, 240);
+      }, 220);
     } catch (_) {
       isSubmitting = false;
       btnSpinner.hidden = true;
-      resetRecaptcha();
       passwordInput.disabled = false;
       togglePasswordBtn.disabled = false;
       submitBtn.disabled = false;
-      setRecaptchaDisabled(false);
+      setCaptchaDisabled(false);
       btnText.textContent = getIdleSubmitLabel();
-      showBanner("Terjadi kendala koneksi ke server autentikasi. Silakan coba lagi.", "error");
+      if (captchaEnabled) {
+        loadLocalCaptcha({ clearInput: true });
+      }
+      showBanner("Terjadi kendala koneksi ke server autentikasi lokal. Silakan coba lagi.", "error");
     }
   });
 
@@ -750,20 +676,11 @@
       openForgotModal();
     });
   }
-
-  if (forgotModalClose) {
-    forgotModalClose.addEventListener("click", closeForgotModal);
-  }
-
-  if (forgotModalDismiss) {
-    forgotModalDismiss.addEventListener("click", closeForgotModal);
-  }
-
+  if (forgotModalClose) forgotModalClose.addEventListener("click", closeForgotModal);
+  if (forgotModalDismiss) forgotModalDismiss.addEventListener("click", closeForgotModal);
   if (forgotModal) {
     forgotModal.addEventListener("click", (event) => {
-      if (event.target === forgotModal) {
-        closeForgotModal();
-      }
+      if (event.target === forgotModal) closeForgotModal();
     });
   }
 
@@ -808,8 +725,8 @@
       setPasswordVisibility(false);
       setRoleError("");
       setFieldError(passwordInput, passwordError, "");
-      setRecaptchaError("");
-      resetRecaptcha();
+      setCaptchaError("");
+      captchaId = "";
       syncRoleSelection();
       syncActiveSessionUI();
 
@@ -854,6 +771,9 @@
 
   async function initLoginPage() {
     syncRoleSelection();
+    if (window.PortalData && typeof window.PortalData.syncServerLoginGuard === "function") {
+      await window.PortalData.syncServerLoginGuard();
+    }
     if (window.PortalData && typeof window.PortalData.restoreSession === "function") {
       const restored = await window.PortalData.restoreSession();
       if (restored && restored.reason === "role_inactive") {

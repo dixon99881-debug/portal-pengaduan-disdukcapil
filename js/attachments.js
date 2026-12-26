@@ -1493,19 +1493,10 @@
   }
 
   // ==========================================================================
-  // Persistent Blob Storage (Supabase Private Storage + Metadata Index)
+  // Persistent Blob Storage (Local Server Private Disk Storage + SQLite Index)
   // ==========================================================================
-  function getSupabaseClient() {
-    return global.PortalSupabase && global.PortalSupabase.client
-      ? global.PortalSupabase.client
-      : null;
-  }
-
   function getBucketName() {
-    return (
-      (global.PortalSupabase && global.PortalSupabase.STORAGE_BUCKET) ||
-      "pengaduan-attachments"
-    );
+    return "local-attachments";
   }
 
   function sanitizePathSegment(value, fallback = "item") {
@@ -1525,27 +1516,40 @@
   }
 
   async function uploadAttachment(meta, blob, options = {}) {
-    const sb = getSupabaseClient();
-    if (!sb) {
-      throw new Error("Koneksi Supabase Storage belum siap.");
-    }
     if (!meta || !meta.id || !blob) {
       throw new Error("Data lampiran tidak valid untuk diunggah.");
     }
 
-    const bucket = getBucketName();
-    const storagePath = meta.storagePath || buildStoragePath(meta, options);
-    const contentType = meta.mimeType || blob.type || "application/octet-stream";
-
-    const { error } = await sb.storage.from(bucket).upload(storagePath, blob, {
-      contentType,
-      cacheControl: "3600",
-      upsert: false
+    const scope = options.scope === "sanggah" ? "sanggah" : "complaints";
+    const ticketId = sanitizePathSegment(options.ticketId, "unassigned");
+    const ext = sanitizePathSegment(meta.ext, "bin").toLowerCase();
+    const qs = new URLSearchParams({
+      id: String(meta.id),
+      ticketId,
+      scope,
+      ext
     });
 
-    if (error) {
-      throw new Error(`Gagal mengunggah "${meta.originalName || meta.safeName}": ${error.message}`);
+    const res = await fetch(`/api/attachments/upload?${qs.toString()}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": meta.mimeType || blob.type || "application/octet-stream"
+      },
+      credentials: "same-origin",
+      body: blob
+    });
+
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || !payload || !payload.ok) {
+      throw new Error(
+        `Gagal mengunggah "${meta.originalName || meta.safeName}": ${
+          (payload && payload.message) || `HTTP ${res.status}`
+        }`
+      );
     }
+
+    const storagePath = payload.storagePath || buildStoragePath(meta, options);
+    const bucket = payload.storageBucket || getBucketName();
 
     memoryBlobStore.set(meta.id, blob);
     pathByIdCache.set(meta.id, storagePath);
@@ -1557,17 +1561,8 @@
   }
 
   async function registerAttachments(ticketId, scope, attachmentsList) {
-    const sb = getSupabaseClient();
-    if (!sb || !Array.isArray(attachmentsList) || attachmentsList.length === 0) {
+    if (!Array.isArray(attachmentsList) || attachmentsList.length === 0) {
       return true;
-    }
-
-    let uploadedBy = null;
-    try {
-      const { data } = await sb.auth.getUser();
-      if (data && data.user) uploadedBy = data.user.id;
-    } catch (_) {
-      uploadedBy = null;
     }
 
     const normalizedScope = scope === "sanggah" ? "sanggah" : "complaint";
@@ -1591,48 +1586,27 @@
         height: Number.isFinite(Number(att.height)) ? Number(att.height) : null,
         sanitized: Boolean(att.sanitized),
         sha256: att.sha256 ? String(att.sha256) : null,
-        uploaded_at_display: String(att.uploadedAt || ""),
-        uploaded_by: uploadedBy
+        uploaded_at_display: String(att.uploadedAt || "")
       }));
 
     if (rows.length === 0) return true;
-    const { error } = await sb.from("complaint_attachments").insert(rows);
-    if (error) {
-      throw error;
+
+    const res = await fetch("/api/attachments/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ rows })
+    });
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      throw new Error((payload && payload.message) || "Gagal mendaftarkan metadata lampiran.");
     }
     return true;
   }
 
-  async function resolveStoragePath(id, hintPath = "") {
-    if (hintPath) {
-      pathByIdCache.set(id, hintPath);
-      return hintPath;
-    }
-    if (pathByIdCache.has(id)) {
-      return pathByIdCache.get(id);
-    }
-    const sb = getSupabaseClient();
-    if (!sb || !id) return "";
-    try {
-      const { data, error } = await sb
-        .from("complaint_attachments")
-        .select("storage_path")
-        .eq("id", id)
-        .maybeSingle();
-      if (!error && data && data.storage_path) {
-        pathByIdCache.set(id, data.storage_path);
-        return data.storage_path;
-      }
-    } catch (_) {
-      return "";
-    }
-    return "";
-  }
-
   async function saveBlob(id, blob, options = {}) {
     if (options && options.meta) {
-      const uploadedMeta = await uploadAttachment(options.meta, blob, options);
-      return uploadedMeta;
+      return uploadAttachment(options.meta, blob, options);
     }
     memoryBlobStore.set(id, blob);
     return true;
@@ -1642,19 +1616,22 @@
     if (memoryBlobStore.has(id)) {
       return memoryBlobStore.get(id);
     }
-    const sb = getSupabaseClient();
-    if (!sb) return null;
+    if (!id) return null;
 
-    const resolvedPath = await resolveStoragePath(id, storagePath);
-    if (!resolvedPath) return null;
-
+    const resolvedHint = storagePath || pathByIdCache.get(id) || "";
+    const qs = resolvedHint ? `?path=${encodeURIComponent(resolvedHint)}` : "";
     try {
-      const { data, error } = await sb.storage
-        .from(getBucketName())
-        .download(resolvedPath);
-      if (error || !data) return null;
-      memoryBlobStore.set(id, data);
-      return data;
+      const res = await fetch(`/api/attachments/${encodeURIComponent(id)}${qs}`, {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store"
+      });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (!blob) return null;
+      memoryBlobStore.set(id, blob);
+      if (resolvedHint) pathByIdCache.set(id, resolvedHint);
+      return blob;
     } catch (_) {
       return null;
     }
@@ -1663,11 +1640,14 @@
   async function deleteStoragePaths(paths) {
     const cleanPaths = (Array.isArray(paths) ? paths : []).filter(Boolean);
     if (cleanPaths.length === 0) return true;
-    const sb = getSupabaseClient();
-    if (!sb) return false;
     try {
-      const { error } = await sb.storage.from(getBucketName()).remove(cleanPaths);
-      return !error;
+      const res = await fetch("/api/attachments/delete-paths", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ paths: cleanPaths })
+      });
+      return res.ok;
     } catch (_) {
       return false;
     }
@@ -1675,7 +1655,7 @@
 
   async function deleteBlob(id, storagePath = "") {
     memoryBlobStore.delete(id);
-    const resolvedPath = await resolveStoragePath(id, storagePath);
+    const resolvedPath = storagePath || pathByIdCache.get(id) || "";
     pathByIdCache.delete(id);
     if (!resolvedPath) return true;
     return deleteStoragePaths([resolvedPath]);

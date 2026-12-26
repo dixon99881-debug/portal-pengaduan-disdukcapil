@@ -313,17 +313,29 @@ body {
   color: var(--text-secondary);
 }
 
-/* Google reCAPTCHA v2 Container */
-.recaptcha-field {
+/* Offline Local SVG CAPTCHA Container */
+.captcha-field {
   gap: 6px;
 }
 
-.recaptcha-shell {
+.captcha-refresh-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.captcha-refresh-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.captcha-shell {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 92px;
-  padding: 8px 10px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
   background: var(--input-bg);
@@ -333,32 +345,53 @@ body {
     opacity var(--transition);
 }
 
-.recaptcha-shell[aria-invalid="true"] {
+.captcha-shell[aria-invalid="true"] {
   border-color: rgba(239, 68, 68, 0.7);
 }
 
-.recaptcha-shell.is-disabled {
+.captcha-shell.is-disabled {
   opacity: 0.55;
   pointer-events: none;
 }
 
-.recaptcha-status {
+.captcha-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border-radius: 6px;
+  background: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.captcha-image {
+  display: block;
+  width: 200px;
+  height: 56px;
+  max-width: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.captcha-status {
   display: flex;
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 4px;
+  padding: 8px 10px;
   font-size: 0.78125rem;
   color: var(--text-secondary);
   text-align: center;
 }
 
-.recaptcha-status.is-error {
+.captcha-status.is-error {
   color: #fca5a5;
 }
 
-.recaptcha-status-spinner {
+.captcha-status-spinner {
   width: 13px;
   height: 13px;
   border: 2px solid rgba(255, 255, 255, 0.16);
@@ -368,11 +401,11 @@ body {
   animation: spin 650ms linear infinite;
 }
 
-.recaptcha-status.is-error .recaptcha-status-spinner {
+.captcha-status.is-error .captcha-status-spinner {
   display: none;
 }
 
-.btn-recaptcha-retry {
+.btn-captcha-retry {
   height: 26px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
@@ -386,26 +419,46 @@ body {
   transition: background-color var(--transition), border-color var(--transition);
 }
 
-.btn-recaptcha-retry:hover {
+.btn-captcha-retry:hover {
   background: var(--surface-hover);
   border-color: var(--border-focus);
 }
 
-.btn-recaptcha-retry:focus-visible {
+.btn-captcha-retry:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
 
-.recaptcha-widget {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 0;
-  max-width: 100%;
+.captcha-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-align: center;
+  text-transform: uppercase;
+  transition: border-color var(--transition), background-color var(--transition);
 }
 
-.recaptcha-widget:empty {
-  display: none;
+.captcha-input::placeholder {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text-muted);
+}
+
+.captcha-input:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  background: var(--surface);
 }
 
 .login-form .btn-primary {
@@ -744,23 +797,12 @@ body {
 }
 
 @media (max-width: 390px) {
-  .recaptcha-shell {
-    padding: 6px 4px;
-    overflow: hidden;
-  }
-
-  .recaptcha-widget {
-    transform: scale(0.9);
-    transform-origin: center center;
+  .captcha-shell {
+    padding: 8px;
   }
 }
 
 @media (max-width: 360px) {
-  .recaptcha-widget {
-    transform: scale(0.84);
-    transform-origin: center center;
-  }
-
   .container {
     padding:
       max(12px, env(safe-area-inset-top))

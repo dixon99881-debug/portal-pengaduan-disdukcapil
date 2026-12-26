@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import net from "node:net";
 import tls from "node:tls";
+import { parseBool } from "./config.mjs";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SMTP_TIMEOUT_MS = 12000;
@@ -78,23 +79,38 @@ function buildMimeMessage({ fromEmail, fromName, toEmail, toName, subject, text,
 }
 
 export function getEmailProviderConfig(env = process.env) {
+  // In local intranet mode, email outbound delivery is OFF unless EMAIL_ENABLED=true
+  if (!parseBool(env.EMAIL_ENABLED, false)) {
+    return {
+      configured: false,
+      localOfflineMode: true,
+      provider: "offline",
+      providerLabel: "Mode Intranet Lokal (Email Keluar Nonaktif)"
+    };
+  }
+
   const fromName = stripHeaderControls(
     env.EMAIL_FROM_NAME || env.SMTP_FROM_NAME || "Portal Pengaduan Disdukcapil"
   );
 
-  // 1. Gmail SMTP / Generic SMTP (100% free via Google App Password, no custom domain needed)
+  // 1. SMTP (supports both Gmail/Internet SMTP and local office SMTP relay)
   const gmailUser = stripHeaderControls(env.GMAIL_USER || "");
   const gmailPass = String(env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "").trim();
 
   const smtpHostRaw = stripHeaderControls(env.SMTP_HOST || "");
   const smtpUser = stripHeaderControls(env.SMTP_USER || gmailUser);
-  const smtpPassRaw = String(env.SMTP_PASS || "").trim();
-  const smtpPass = smtpPassRaw || gmailPass;
+  const smtpPass = String(env.SMTP_PASS || "").trim() || gmailPass;
+  const allowInsecureLocal = parseBool(env.SMTP_ALLOW_INSECURE_LOCAL, false);
 
-  if (smtpUser && smtpPass) {
+  if (smtpHostRaw || (smtpUser && smtpPass)) {
     const host = smtpHostRaw || "smtp.gmail.com";
     const parsedPort = Number.parseInt(String(env.SMTP_PORT || ""), 10);
-    const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+    const port =
+      Number.isFinite(parsedPort) && parsedPort > 0
+        ? parsedPort
+        : allowInsecureLocal
+          ? 25
+          : 465;
     const secureEnv = String(env.SMTP_SECURE || "").trim().toLowerCase();
     const secure =
       secureEnv === "true" || secureEnv === "1"
@@ -102,17 +118,22 @@ export function getEmailProviderConfig(env = process.env) {
         : secureEnv === "false" || secureEnv === "0"
           ? false
           : port === 465;
-    const fromEmail = stripHeaderControls(env.EMAIL_FROM || env.SMTP_FROM || smtpUser).toLowerCase();
+    const fromEmail = stripHeaderControls(
+      env.EMAIL_FROM || env.SMTP_FROM || smtpUser
+    ).toLowerCase();
 
-    if (EMAIL_REGEX.test(fromEmail)) {
+    const hasAuth = Boolean(smtpUser && smtpPass);
+    if (EMAIL_REGEX.test(fromEmail) && (hasAuth || allowInsecureLocal)) {
       const isGmail = host.toLowerCase().includes("gmail.com");
       return {
         configured: true,
+        localOfflineMode: false,
         provider: "smtp",
         providerLabel: isGmail ? "Gmail SMTP" : `SMTP (${host})`,
         host,
         port,
         secure,
+        allowInsecureLocal,
         user: smtpUser,
         pass: smtpPass,
         fromEmail,
@@ -121,12 +142,13 @@ export function getEmailProviderConfig(env = process.env) {
     }
   }
 
-  // 2. Brevo Transactional Email API (300 emails/day free)
+  // 2. Brevo Transactional Email API
   const brevoApiKey = String(env.BREVO_API_KEY || "").trim();
   const defaultFrom = stripHeaderControls(env.EMAIL_FROM || "").toLowerCase();
   if (brevoApiKey && EMAIL_REGEX.test(defaultFrom)) {
     return {
       configured: true,
+      localOfflineMode: false,
       provider: "brevo",
       providerLabel: "Brevo API",
       apiKey: brevoApiKey,
@@ -135,11 +157,12 @@ export function getEmailProviderConfig(env = process.env) {
     };
   }
 
-  // 3. Resend API (3,000 emails/month free with verified domain)
+  // 3. Resend API
   const resendApiKey = String(env.RESEND_API_KEY || "").trim();
   if (resendApiKey && EMAIL_REGEX.test(defaultFrom)) {
     return {
       configured: true,
+      localOfflineMode: false,
       provider: "resend",
       providerLabel: "Resend API",
       apiKey: resendApiKey,
@@ -150,6 +173,7 @@ export function getEmailProviderConfig(env = process.env) {
 
   return {
     configured: false,
+    localOfflineMode: false,
     provider: "none",
     providerLabel: "Belum dikonfigurasi"
   };
@@ -230,7 +254,6 @@ class SmtpSession {
 
   _handleLine(line) {
     this.pendingLines.push(line);
-    // Final SMTP reply line starts with 3 digits followed by space or end-of-line
     if (/^\d{3}(?: |$)/.test(line)) {
       const lines = this.pendingLines.splice(0, this.pendingLines.length);
       const code = Number.parseInt(line.slice(0, 3), 10);
@@ -306,14 +329,14 @@ class SmtpSession {
       try {
         await this.writeRaw("QUIT\r\n");
       } catch (_) {
-        // ignore quit errors
+        // ignore
       }
     }
     try {
       this.socket.end();
       this.socket.destroy();
     } catch (_) {
-      // ignore destroy errors
+      // ignore
     }
   }
 }
@@ -363,23 +386,24 @@ async function openSmtpConnection(config, { rejectUnauthorized = true } = {}) {
   const ehloHost = "portal-pengaduan.local";
   await session.command(`EHLO ${ehloHost}`, [250]);
 
-  if (!config.secure) {
+  if (!config.secure && !config.allowInsecureLocal) {
     await session.command("STARTTLS", [220]);
     await session.upgradeToTls(config.host, rejectUnauthorized);
     await session.command(`EHLO ${ehloHost}`, [250]);
   }
 
-  // Authenticate using AUTH PLAIN with automatic fallback to AUTH LOGIN
-  const plainToken = Buffer.from(`\0${config.user}\0${config.pass}`, "utf8").toString("base64");
-  try {
-    await session.command(`AUTH PLAIN ${plainToken}`, [235]);
-  } catch (authErr) {
-    if (authErr && (authErr.smtpCode === 504 || authErr.smtpCode === 502 || authErr.smtpCode === 500)) {
-      await session.command("AUTH LOGIN", [334]);
-      await session.command(Buffer.from(config.user, "utf8").toString("base64"), [334]);
-      await session.command(Buffer.from(config.pass, "utf8").toString("base64"), [235]);
-    } else {
-      throw authErr;
+  if (config.user && config.pass) {
+    const plainToken = Buffer.from(`\0${config.user}\0${config.pass}`, "utf8").toString("base64");
+    try {
+      await session.command(`AUTH PLAIN ${plainToken}`, [235]);
+    } catch (authErr) {
+      if (authErr && (authErr.smtpCode === 504 || authErr.smtpCode === 502 || authErr.smtpCode === 500)) {
+        await session.command("AUTH LOGIN", [334]);
+        await session.command(Buffer.from(config.user, "utf8").toString("base64"), [334]);
+        await session.command(Buffer.from(config.pass, "utf8").toString("base64"), [235]);
+      } else {
+        throw authErr;
+      }
     }
   }
 
@@ -431,7 +455,6 @@ async function sendViaSmtp(config, recipients, { subject, text, html }, options 
           email: toEmail,
           error: recipientErr?.message || "Gagal mengirim email via SMTP."
         });
-        // Attempt RSET to keep connection clean for remaining recipients
         try {
           await session.command("RSET", [250]);
         } catch (_) {
@@ -544,13 +567,18 @@ async function sendViaResend(config, recipients, { subject, text, html }) {
   return { sent, failed };
 }
 
-export async function sendNotificationEmails(recipients, message, { env = process.env, smtpOptions = {} } = {}) {
+export async function sendNotificationEmails(
+  recipients,
+  message,
+  { env = process.env, smtpOptions = {} } = {}
+) {
   const config = getEmailProviderConfig(env);
   if (!config.configured) {
     return {
       ok: false,
       configured: false,
-      provider: "none",
+      localOfflineMode: Boolean(config.localOfflineMode),
+      provider: config.provider,
       providerLabel: config.providerLabel,
       sent: [],
       failed: []

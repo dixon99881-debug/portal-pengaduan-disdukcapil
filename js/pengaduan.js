@@ -19,7 +19,7 @@
 
   const session = sessionCheck.session;
 
-  // Application State (populated from Supabase)
+  // Application State (populated from Local Server SQLite DB)
   let users = Data.loadRoles ? Data.loadRoles() : [];
   let complaints = [];
   let citizens = [];
@@ -460,7 +460,7 @@
         }
       } catch (err) {
         complaint.openedBy[currentRole] = prevRecord;
-        showToast("Gagal memperbarui status tiket di Supabase.", "error");
+        showToast("Gagal memperbarui status tiket di server lokal.", "error");
         return;
       }
     }
@@ -1072,7 +1072,7 @@
         previewStage.innerHTML = `
           <div class="preview-doc-stage">
             <div class="preview-doc-icon">${Data.escapeHtml(String(meta.label || "IMG").toUpperCase())}</div>
-            <p class="preview-doc-note">Data biner gambar tidak ditemukan di penyimpanan Supabase.</p>
+            <p class="preview-doc-note">Data biner gambar tidak ditemukan di penyimpanan server lokal.</p>
           </div>
         `;
       } else {
@@ -2520,14 +2520,14 @@
     isCreatingComplaint = true;
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.textContent = "Menyimpan ke Supabase...";
+      submitBtn.textContent = "Menyimpan ke server lokal...";
     }
 
     const citizensSnapshot = JSON.parse(JSON.stringify(citizens));
     const uploadedStoragePaths = [];
 
     try {
-      // Upsert citizen registry cleanly in Supabase without duplicating NIK
+      // Upsert citizen registry cleanly in local database without duplicating NIK
       const upsertResult = Data.upsertCitizen(citizens, {
         nik,
         nama: pelapor,
@@ -2569,7 +2569,7 @@
         noteExtras.push(`No. HP diperbarui dari ${upsertResult.previousPhone}`);
       }
 
-      // Upload verified attachment blobs to Supabase Private Storage (optional)
+      // Upload verified attachment blobs to Local Private Storage (optional)
       const savedAttachments = [];
       if (Attachments && pendingComplaintFiles.length > 0) {
         for (let i = 0; i < pendingComplaintFiles.length; i += 1) {
@@ -2664,7 +2664,7 @@
       }
       console.error("Failed to create complaint:", err);
       showToast(
-        (err && err.message) || "Gagal menyimpan tiket pengaduan ke Supabase. Silakan coba lagi.",
+        (err && err.message) || "Gagal menyimpan tiket pengaduan ke server lokal. Silakan coba lagi.",
         "error"
       );
     } finally {
@@ -3298,7 +3298,7 @@
     } catch (err) {
       complaints[complaintIdx] = previousSnapshot;
       console.error("Failed to process complaint:", err);
-      showToast("Gagal menyimpan tindak lanjut ke Supabase. Silakan coba lagi.", "error");
+      showToast("Gagal menyimpan tindak lanjut ke server lokal. Silakan coba lagi.", "error");
     } finally {
       isProcessingComplaint = false;
       if (submitBtn) {
@@ -3608,7 +3608,7 @@
       }
       console.error("Failed to submit sanggah:", err);
       showToast(
-        (err && err.message) || "Gagal menyimpan sanggahan ke Supabase. Silakan coba lagi.",
+        (err && err.message) || "Gagal menyimpan sanggahan ke server lokal. Silakan coba lagi.",
         "error"
       );
     } finally {
@@ -3686,7 +3686,7 @@
     } catch (err) {
       target.active = prevActive;
       console.error("Failed to update role status:", err);
-      showToast("Gagal memperbarui status peran di Supabase.", "error");
+      showToast("Gagal memperbarui status peran di server lokal.", "error");
     } finally {
       isSavingRole = false;
       if (btnSaveRole) btnSaveRole.disabled = false;
@@ -3767,7 +3767,7 @@
     try {
       await Data.deleteComplaintRemote(ticketId);
 
-      // Clean up binary files in Supabase Storage linked to the deleted ticket
+      // Clean up binary files in Local Storage linked to the deleted ticket
       if (Attachments && storagePaths.length > 0 && typeof Attachments.deleteStoragePaths === "function") {
         await Attachments.deleteStoragePaths(storagePaths);
       }
@@ -3786,7 +3786,7 @@
       showToast(`Tiket ${ticketId} berhasil dihapus`, "success");
     } catch (err) {
       console.error("Failed to delete ticket:", err);
-      showToast("Gagal menghapus tiket dari Supabase. Silakan coba lagi.", "error");
+      showToast("Gagal menghapus tiket dari server lokal. Silakan coba lagi.", "error");
     } finally {
       isDeletingTicket = false;
       if (btnConfirmDeleteTicket) {
@@ -3950,7 +3950,7 @@
       showToast(`Data masyarakat ${label} berhasil dihapus`, "success");
     } catch (err) {
       console.error("Failed to delete citizen:", err);
-      showToast("Gagal menghapus data masyarakat dari Supabase.", "error");
+      showToast("Gagal menghapus data masyarakat dari server lokal.", "error");
     } finally {
       isDeletingCitizen = false;
       if (btnConfirmDeleteCitizen) {
@@ -3988,11 +3988,18 @@
         <div>Notifikasi email otomatis akan dikirim saat ada tiket baru, eskalasi, atau sanggahan yang masuk ke unit terdaftar.</div>
       `;
       notifyServiceBanner.hidden = false;
+    } else if (emailServiceStatus.localOfflineMode) {
+      notifyServiceBanner.classList.add("is-info");
+      notifyServiceBanner.innerHTML = `
+        <div class="inline-alert-title">Mode Intranet Lokal Aktif (Pengiriman Email Keluar Nonaktif)</div>
+        <div>Pendaftaran alamat email per unit tersimpan aman di database lokal kantor. Untuk mengaktifkan pengiriman email (mis. via SMTP internal kantor), atur <code>EMAIL_ENABLED=true</code> beserta konfigurasi SMTP di <code>.env.local</code>.</div>
+      `;
+      notifyServiceBanner.hidden = false;
     } else {
       notifyServiceBanner.classList.add("is-warning");
       notifyServiceBanner.innerHTML = `
         <div class="inline-alert-title">Konfigurasi Server Pengirim Email Belum Diatur</div>
-        <div>Pendaftaran alamat email per unit sudah tersimpan di Supabase, namun agar email benar-benar terkirim ke kotak masuk, atur <code>GMAIL_USER</code> &amp; <code>GMAIL_APP_PASSWORD</code> (atau <code>BREVO_API_KEY</code> / <code>RESEND_API_KEY</code>) pada <code>.env.local</code> atau Vercel Environment Variables.</div>
+        <div>Pendaftaran alamat email per unit sudah tersimpan di database lokal, namun agar email benar-benar terkirim ke kotak masuk, atur konfigurasi SMTP (atau <code>GMAIL_USER</code> &amp; <code>GMAIL_APP_PASSWORD</code>) pada <code>.env.local</code> di komputer host.</div>
       `;
       notifyServiceBanner.hidden = false;
     }
@@ -4222,7 +4229,7 @@
       );
     } catch (err) {
       console.error("Failed to register notification email:", err);
-      const errMsg = (err && err.message) || "Gagal mendaftarkan email notifikasi ke Supabase.";
+      const errMsg = (err && err.message) || "Gagal mendaftarkan email notifikasi ke server lokal.";
       if (err && err.code === "EMAIL_ALREADY_REGISTERED") {
         showNotifyEmailFeedback(
           err.isSameUnit ? "Email sudah terdaftar di unit ini" : "Email sudah digunakan oleh unit lain",
@@ -4356,7 +4363,7 @@
       );
     } catch (err) {
       console.error("Failed deleting notification email:", err);
-      showToast("Gagal menghapus email notifikasi dari Supabase.", "error");
+      showToast("Gagal menghapus email notifikasi dari server lokal.", "error");
     } finally {
       isDeletingNotifyEmail = false;
       if (btnConfirmDeleteNotify) {
@@ -5533,7 +5540,7 @@
             if (ok) {
               showToast(`Mengunduh "${found.meta.originalName}"`, "info");
             } else {
-              showToast("Data file tidak ditemukan di penyimpanan Supabase.", "error");
+              showToast("Data file tidak ditemukan di penyimpanan server lokal.", "error");
             }
           });
         }
@@ -5755,14 +5762,9 @@
     }
   });
 
-  const AUTH_TOKEN_KEY =
-    (window.PortalSupabase && window.PortalSupabase.AUTH_STORAGE_KEY) ||
-    "portal_pengaduan_sb_auth";
-
   window.addEventListener("storage", (event) => {
     if (
       event.key === "portal_pengaduan_session" ||
-      event.key === AUTH_TOKEN_KEY ||
       event.key === null
     ) {
       const latestSession = Data.getSession();
@@ -5772,7 +5774,7 @@
     }
   });
 
-  async function refreshAllFromSupabase({ silent = false } = {}) {
+  async function refreshAllFromServer({ silent = false } = {}) {
     if (isSyncingData) return false;
     isSyncingData = true;
     try {
@@ -5810,9 +5812,9 @@
       renderAll();
       return true;
     } catch (err) {
-      console.error("Failed to sync from Supabase:", err);
+      console.error("Failed to sync from local server:", err);
       if (!silent) {
-        showToast("Gagal memuat data dari Supabase. Periksa koneksi internet Anda.", "error");
+        showToast("Gagal memuat data dari server lokal. Periksa koneksi jaringan LAN kantor.", "error");
       }
       return false;
     } finally {
@@ -5822,11 +5824,11 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && Date.now() - lastSyncedAt > 15000) {
-      refreshAllFromSupabase({ silent: true });
+      refreshAllFromServer({ silent: true });
     }
   });
 
-  // Initialize UI & Load Live Data from Supabase
+  // Initialize UI & Load Live Data from Local Server
   populateCategorySelects();
   syncCategoryHintAndRouting(false);
   updateCreateFormCounters();
@@ -5860,5 +5862,5 @@
     }, 20000);
   }
 
-  await refreshAllFromSupabase({ silent: false });
+  await refreshAllFromServer({ silent: false });
 })();

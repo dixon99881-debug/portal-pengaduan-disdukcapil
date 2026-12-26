@@ -4,6 +4,10 @@
 !.env.example
 js/env-config.js
 
+# Local runtime database, attachments & backups
+data/
+backups/
+
 # Build & deployment outputs
 dist/
 .vercel/
