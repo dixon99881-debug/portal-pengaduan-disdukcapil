@@ -27,12 +27,11 @@ const SCHEMA_SQL = `
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     role TEXT NOT NULL,
     username TEXT NOT NULL,
-    username_key TEXT NOT NULL,
+    username_key TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    UNIQUE(role, username_key)
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
   );
   CREATE INDEX IF NOT EXISTS idx_portal_users_role ON portal_users(role);
 
@@ -179,6 +178,15 @@ export function openLocalDatabase(dbPath, initialPasswords = {}) {
     }
   };
   ensureColumn("portal_users", "password_hash", "TEXT NOT NULL DEFAULT ''");
+  // Enforce global 1 username = 1 division uniqueness on existing databases when safe
+  const dupUsernameRow = db
+    .prepare("SELECT username_key FROM portal_users GROUP BY username_key HAVING COUNT(*) > 1 LIMIT 1")
+    .get();
+  if (!dupUsernameRow) {
+    db.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_portal_users_username_key_unique ON portal_users(username_key);"
+    );
+  }
   ensureColumn("sessions", "user_id", "INTEGER");
   ensureColumn("sessions", "display_name", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("device_activity", "last_actor", "TEXT NOT NULL DEFAULT ''");

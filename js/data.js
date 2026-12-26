@@ -1988,6 +1988,8 @@
       return {
         ok: false,
         reason: String(apiData.reason || "signup_failed"),
+        existingRole: String(apiData.existingRole || ""),
+        existingRoleLabel: String(apiData.existingRoleLabel || ""),
         message: String(apiData.message || "Gagal mendaftarkan akun.")
       };
     }
@@ -2124,6 +2126,7 @@
         reason === "captcha_expired" ||
         reason === "username_required" ||
         reason === "user_not_found" ||
+        reason === "wrong_division" ||
         reason === "account_inactive" ||
         reason === "role_inactive" ||
         reason === "rate_limited" ||
@@ -2132,6 +2135,8 @@
         return {
           ok: false,
           reason,
+          registeredRole: String(apiData.registeredRole || ""),
+          registeredRoleLabel: String(apiData.registeredRoleLabel || ""),
           message,
           account: null,
           guard: syncedGuard

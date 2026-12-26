@@ -988,6 +988,23 @@
           return;
         }
 
+        if (result.reason === "wrong_division") {
+          const msg =
+            result.message || `Akun "${usernameValue}" terdaftar pada divisi lain.`;
+          const regRole = result.registeredRole || "";
+          const regLabel = result.registeredRoleLabel || getRoleBadge(regRole);
+          if (regRole) {
+            showBanner(
+              "",
+              "error",
+              `${escapeHtml(msg)} <button type="button" class="link-inline-btn" data-banner-action="go-login" data-role="${escapeHtml(regRole)}" data-username="${escapeHtml(usernameValue)}">Pilih ${escapeHtml(regLabel)}</button>`
+            );
+          } else {
+            showBanner(msg, "error");
+          }
+          return;
+        }
+
         if (result.reason === "user_not_found") {
           const msg = result.message || `Nama "${usernameValue}" belum terdaftar pada divisi ini.`;
           showBanner(
@@ -1197,11 +1214,16 @@
           }
 
           if (result.reason === "username_exists") {
-            const msg = result.message || `Nama "${usernameValue}" sudah terdaftar di divisi ini.`;
+            const msg = result.message || `Nama "${usernameValue}" sudah terdaftar.`;
+            const targetLoginRole = result.existingRole || selectedRole;
+            const isSameDiv = targetLoginRole === selectedRole;
+            const btnLabel = isSameDiv
+              ? "Masuk sekarang"
+              : `Masuk di ${result.existingRoleLabel || getRoleBadge(targetLoginRole)}`;
             showBanner(
               "",
               "error",
-              `${escapeHtml(msg)} <button type="button" class="link-inline-btn" data-banner-action="go-login" data-role="${escapeHtml(selectedRole)}" data-username="${escapeHtml(usernameValue)}">Masuk sekarang</button>`
+              `${escapeHtml(msg)} <button type="button" class="link-inline-btn" data-banner-action="go-login" data-role="${escapeHtml(targetLoginRole)}" data-username="${escapeHtml(usernameValue)}">${escapeHtml(btnLabel)}</button>`
             );
             return;
           }

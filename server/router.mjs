@@ -768,14 +768,23 @@ export function createApiRouter({ db, config }) {
       }
 
       const existing = db
-        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ?")
-        .get(roleKey, nameCheck.usernameKey);
+        .prepare("SELECT id, role, username FROM portal_users WHERE username_key = ?")
+        .get(nameCheck.usernameKey);
       if (existing) {
+        const existingRoleKey = normalizeRoleKey(existing.role);
+        const existingRoleLabel =
+          (ROLE_META[existingRoleKey] && ROLE_META[existingRoleKey].badge) || existing.role;
+        const message =
+          existingRoleKey === roleKey
+            ? `Nama "${existing.username}" sudah terdaftar pada divisi ${existingRoleLabel}. Silakan langsung masuk.`
+            : `Nama "${existing.username}" sudah terdaftar di divisi ${existingRoleLabel}. Satu akun hanya dapat digunakan untuk satu divisi.`;
         return jsonResponse(
           {
             ok: false,
             reason: "username_exists",
-            message: `Nama "${existing.username}" sudah terdaftar pada divisi ${ROLE_META[roleKey].badge}. Silakan langsung masuk.`
+            existingRole: existingRoleKey,
+            existingRoleLabel,
+            message
           },
           409
         );
@@ -876,6 +885,25 @@ export function createApiRouter({ db, config }) {
           .get(roleKey, nameCheck.usernameKey);
 
         if (!userAccount) {
+          const otherAccount = db
+            .prepare("SELECT id, role, username FROM portal_users WHERE username_key = ?")
+            .get(nameCheck.usernameKey);
+          if (otherAccount) {
+            const regRoleKey = normalizeRoleKey(otherAccount.role);
+            const regRoleLabel =
+              (ROLE_META[regRoleKey] && ROLE_META[regRoleKey].badge) || otherAccount.role;
+            return jsonResponse(
+              {
+                ok: false,
+                reason: "wrong_division",
+                registeredRole: regRoleKey,
+                registeredRoleLabel: regRoleLabel,
+                message: `Akun "${otherAccount.username}" terdaftar pada divisi ${regRoleLabel}, bukan ${ROLE_META[roleKey].badge}. Pilih divisi ${regRoleLabel} untuk masuk.`,
+                guard: guardBefore
+              },
+              404
+            );
+          }
           return jsonResponse(
             {
               ok: false,
@@ -1452,14 +1480,22 @@ export function createApiRouter({ db, config }) {
         );
       }
       const existing = db
-        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ?")
-        .get(roleKey, nameCheck.usernameKey);
+        .prepare("SELECT id, role, username FROM portal_users WHERE username_key = ?")
+        .get(nameCheck.usernameKey);
       if (existing) {
+        const existingRoleKey = normalizeRoleKey(existing.role);
+        const existingRoleLabel =
+          (ROLE_META[existingRoleKey] && ROLE_META[existingRoleKey].badge) || existing.role;
+        const message =
+          existingRoleKey === roleKey
+            ? `Nama "${existing.username}" sudah terdaftar pada divisi ${existingRoleLabel}.`
+            : `Nama "${existing.username}" sudah terdaftar pada divisi ${existingRoleLabel}. Satu akun hanya dapat digunakan untuk satu divisi.`;
         return jsonResponse(
           {
             ok: false,
             reason: "username_exists",
-            message: `Nama "${existing.username}" sudah terdaftar pada divisi ${ROLE_META[roleKey].badge}.`
+            existingRole: existingRoleKey,
+            message
           },
           409
         );
@@ -1589,16 +1625,24 @@ export function createApiRouter({ db, config }) {
         passwordChanged = true;
       }
 
-      // Check uniqueness across target (nextRole, nextUsernameKey)
+      // Enforce global 1 username = 1 division uniqueness (excluding this account itself)
       const conflict = db
-        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ? AND id != ?")
-        .get(nextRole, nextUsernameKey, numericId);
+        .prepare("SELECT id, role, username FROM portal_users WHERE username_key = ? AND id != ?")
+        .get(nextUsernameKey, numericId);
       if (conflict) {
+        const conflictRoleKey = normalizeRoleKey(conflict.role);
+        const conflictRoleLabel =
+          (ROLE_META[conflictRoleKey] && ROLE_META[conflictRoleKey].badge) || conflict.role;
+        const message =
+          conflictRoleKey === nextRole
+            ? `Nama "${conflict.username}" sudah terdaftar pada divisi ${conflictRoleLabel}.`
+            : `Nama "${conflict.username}" sudah digunakan pada divisi ${conflictRoleLabel}. Satu akun hanya dapat digunakan untuk satu divisi.`;
         return jsonResponse(
           {
             ok: false,
             reason: "username_exists",
-            message: `Nama "${conflict.username}" sudah terdaftar pada divisi ${ROLE_META[nextRole].badge}.`
+            existingRole: conflictRoleKey,
+            message
           },
           409
         );
