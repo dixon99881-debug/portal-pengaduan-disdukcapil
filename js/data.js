@@ -994,7 +994,8 @@
     statistics: "Statistik Pengaduan",
     complaints: "Daftar Pengaduan",
     create: "Buat Pengaduan",
-    users: "Kelola Peran",
+    presence: "Status Akun",
+    users: "Peran & Akun",
     citizens: "Data Masyarakat",
     notifications: "Notifikasi Email",
     devices: "Aktivitas Perangkat"
@@ -1137,6 +1138,55 @@
     });
     return {
       revokedCount: Number(res.revokedCount || 0)
+    };
+  }
+
+  function mapAccountStatusFromDb(row) {
+    if (!row || typeof row !== "object") return null;
+    const role = normalizeRoleKey(row.role);
+    if (!ROLE_META[role]) return null;
+    return {
+      key: String(row.key || `${role}_${row.account_id || "root"}`),
+      accountId: row.account_id ? Number(row.account_id) : null,
+      role,
+      roleLabel: String(row.role_label || ROLE_META[role].badge),
+      username: String(row.username || ROLE_META[role].badge).trim(),
+      isOnline: Boolean(row.is_online),
+      activeSessions: Number(row.active_sessions || 0),
+      lastSeenAt: String(row.last_seen_at || ""),
+      loggedInAt: String(row.logged_in_at || ""),
+      accountEnabled: row.account_enabled !== false,
+      divisionEnabled: row.division_enabled !== false,
+      isCurrentUser: Boolean(row.is_current_user)
+    };
+  }
+
+  async function fetchAccountStatus() {
+    const res = await localApiJson("/api/account-status");
+    const items = Array.isArray(res.data)
+      ? res.data.map(mapAccountStatusFromDb).filter(Boolean)
+      : [];
+    const rawSummary = res.summary && typeof res.summary === "object" ? res.summary : {};
+    const online = items.filter((it) => it.isOnline).length;
+    const byRole = Array.isArray(rawSummary.byRole)
+      ? rawSummary.byRole.map((r) => ({
+          role: normalizeRoleKey(r.role),
+          roleLabel: String(r.role_label || (ROLE_META[r.role] && ROLE_META[r.role].badge) || r.role),
+          total: Number(r.total || 0),
+          online: Number(r.online || 0),
+          offline: Number(r.offline || 0)
+        }))
+      : [];
+    return {
+      serverTime: String(res.serverTime || new Date().toISOString()),
+      summary: {
+        total: Number(rawSummary.total ?? items.length),
+        online: Number(rawSummary.online ?? online),
+        offline: Number(rawSummary.offline ?? items.length - online),
+        totalSessions: Number(rawSummary.totalSessions || 0),
+        byRole
+      },
+      items
     };
   }
 
@@ -2156,6 +2206,7 @@
     updateAccountRemote,
     forceLogoutAccountRemote,
     deleteAccountRemote,
+    fetchAccountStatus,
     fetchCitizens,
     upsertCitizenRemote,
     deleteCitizenRemote,

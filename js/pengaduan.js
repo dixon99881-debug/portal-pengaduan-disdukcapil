@@ -29,11 +29,15 @@
   let citizens = [];
   let unitNotificationEmails = [];
   let deviceActivities = [];
+  let accountStatusList = [];
+  let accountStatusSummary = { total: 0, online: 0, offline: 0, totalSessions: 0, byRole: [] };
   let emailServiceStatus = null;
   let isSyncingData = false;
   let lastSyncedAt = 0;
   let isLoadingDevices = false;
   let devicesLastLoadedAt = 0;
+  let isLoadingAccountStatus = false;
+  let accountStatusLastLoadedAt = 0;
   let isDeletingDevice = false;
   let isPruningDevices = false;
   let isCreatingComplaint = false;
@@ -87,6 +91,9 @@
   let deviceCurrentPage = 1;
   const DEVICES_PAGE_SIZE = 12;
   let activeDeviceDetailId = "";
+  let presenceStatusFilter = "all"; // 'all' | 'online' | 'offline'
+  let presenceRoleFilter = "all";
+  let presenceSearch = "";
   let activeDrawerTicketId = null;
   let pendingComplaintFiles = [];
   let pendingSanggahFiles = [];
@@ -106,6 +113,8 @@
   const navComplaintsLabel = document.getElementById("nav-complaints-label");
   const navBadgeComplaints = document.getElementById("nav-badge-complaints");
   const navCreate = document.getElementById("nav-create");
+  const navPresence = document.getElementById("nav-presence");
+  const navBadgePresence = document.getElementById("nav-badge-presence");
   const navUsers = document.getElementById("nav-users");
   const navBadgeUsers = document.getElementById("nav-badge-users");
   const navCitizens = document.getElementById("nav-citizens");
@@ -132,6 +141,7 @@
   const pageStatistics = document.getElementById("page-statistics");
   const pageComplaints = document.getElementById("page-complaints");
   const pageCreate = document.getElementById("page-create");
+  const pagePresence = document.getElementById("page-presence");
   const pageUsers = document.getElementById("page-users");
   const pageCitizens = document.getElementById("page-citizens");
   const pageNotifications = document.getElementById("page-notifications");
@@ -223,6 +233,22 @@
   const complaintUploadList = document.getElementById("complaint-upload-list");
   const duplicateTicketWarning = document.getElementById("duplicate-ticket-warning");
   const btnResetComplaint = document.getElementById("btn-reset-complaint");
+
+  // Account Presence Page DOM (All Roles)
+  const statPresenceOnlineEl = document.getElementById("stat-presence-online");
+  const statPresenceOfflineEl = document.getElementById("stat-presence-offline");
+  const statPresenceTotalEl = document.getElementById("stat-presence-total");
+  const statPresenceSessionsEl = document.getElementById("stat-presence-sessions");
+  const presenceDivisionGridEl = document.getElementById("presence-division-grid");
+  const countPresenceAllEl = document.getElementById("count-presence-all");
+  const countPresenceOnlineEl = document.getElementById("count-presence-online");
+  const countPresenceOfflineEl = document.getElementById("count-presence-offline");
+  const filterPresenceRoleSelect = document.getElementById("filter-presence-role");
+  const searchPresenceInput = document.getElementById("search-presence");
+  const btnRefreshPresence = document.getElementById("btn-refresh-presence");
+  const presenceCountSummaryEl = document.getElementById("presence-count-summary");
+  const presenceLastUpdatedEl = document.getElementById("presence-last-updated");
+  const tablePresenceListEl = document.getElementById("table-presence-list");
 
   // Roles Page DOM
   const searchUsersInput = document.getElementById("search-users");
@@ -1429,6 +1455,10 @@
     }
     if (currentPage === "notifications") {
       loadEmailServiceStatus({ silent: true });
+    } else if (currentPage === "presence") {
+      if (Date.now() - accountStatusLastLoadedAt > 4000) {
+        loadAccountStatus({ silent: true });
+      }
     } else if (currentPage === "users" && currentRole === "admin") {
       if (Date.now() - accountsLastLoadedAt > 5000) {
         loadPersonnelAccounts({ silent: true });
@@ -1467,6 +1497,11 @@
       const activeNotifyCount = getVisibleNotificationEmails().filter((item) => item.active).length;
       navBadgeNotifications.textContent = String(activeNotifyCount);
     }
+    if (navBadgePresence) {
+      const onlineAccountsCount = Number(accountStatusSummary.online || 0);
+      navBadgePresence.textContent = String(onlineAccountsCount);
+      navBadgePresence.classList.toggle("has-live", onlineAccountsCount > 0);
+    }
     if (navBadgeDevices) {
       const nowMs = Date.now();
       const onlineDevicesCount = deviceActivities.filter((d) => isDeviceOnline(d, nowMs)).length;
@@ -1490,6 +1525,7 @@
       [navStatistics, currentPage === "statistics"],
       [navComplaints, currentPage === "complaints" && !isUnreadViewActive],
       [navCreate, currentPage === "create"],
+      [navPresence, currentPage === "presence"],
       [navUsers, currentPage === "users"],
       [navCitizens, currentPage === "citizens"],
       [navNotifications, currentPage === "notifications"],
@@ -1535,6 +1571,10 @@
       create: {
         title: "Buat Pengaduan",
         subtitle: "Catat laporan masyarakat dari loket"
+      },
+      presence: {
+        title: "Status Akun",
+        subtitle: "Pantau akun yang sedang aktif (login) dan akun yang tidak sedang login"
       },
       users: {
         title: "Kelola Peran & Akun",
@@ -1583,6 +1623,7 @@
     if (pageStatistics) pageStatistics.hidden = currentPage !== "statistics";
     pageComplaints.hidden = currentPage !== "complaints";
     pageCreate.hidden = currentPage !== "create";
+    if (pagePresence) pagePresence.hidden = currentPage !== "presence";
     pageUsers.hidden = currentPage !== "users";
     if (pageCitizens) pageCitizens.hidden = currentPage !== "citizens";
     if (pageNotifications) pageNotifications.hidden = currentPage !== "notifications";
@@ -2243,6 +2284,222 @@
   }
 
   // ==========================================================================
+  // Page 3B: Account Login Presence Status (All Roles)
+  // ==========================================================================
+  async function loadAccountStatus({ silent = false } = {}) {
+    if (typeof Data.fetchAccountStatus !== "function" || isLoadingAccountStatus) {
+      return false;
+    }
+    isLoadingAccountStatus = true;
+    if (btnRefreshPresence && !silent) {
+      btnRefreshPresence.disabled = true;
+    }
+    try {
+      const result = await Data.fetchAccountStatus();
+      accountStatusList = Array.isArray(result.items) ? result.items : [];
+      accountStatusSummary = result.summary || {
+        total: accountStatusList.length,
+        online: accountStatusList.filter((it) => it.isOnline).length,
+        offline: accountStatusList.filter((it) => !it.isOnline).length,
+        totalSessions: 0,
+        byRole: []
+      };
+      accountStatusLastLoadedAt = Date.now();
+      renderSidebarAndTopbar();
+      if (currentPage === "presence") {
+        renderPresencePage();
+      }
+      return true;
+    } catch (err) {
+      if (
+        err &&
+        (err.reason === "account_inactive" ||
+          err.reason === "role_inactive" ||
+          err.status === 401)
+      ) {
+        Data.clearSession();
+        window.location.replace(
+          err.status === 401 ? "index.html?auth=required" : "index.html?auth=inactive"
+        );
+        return false;
+      }
+      if (!silent) {
+        showToast((err && err.message) || "Gagal memuat status akun.", "error");
+      }
+      return false;
+    } finally {
+      isLoadingAccountStatus = false;
+      if (btnRefreshPresence) {
+        btnRefreshPresence.disabled = false;
+      }
+    }
+  }
+
+  function renderPresencePage() {
+    if (!tablePresenceListEl) return;
+
+    const nowMs = Date.now();
+    const totalCount = accountStatusList.length;
+    const onlineCount = accountStatusList.filter((it) => it.isOnline).length;
+    const offlineCount = totalCount - onlineCount;
+    const totalSessions = accountStatusList.reduce(
+      (sum, it) => sum + Number(it.activeSessions || 0),
+      0
+    );
+
+    if (statPresenceOnlineEl) statPresenceOnlineEl.textContent = String(onlineCount);
+    if (statPresenceOfflineEl) statPresenceOfflineEl.textContent = String(offlineCount);
+    if (statPresenceTotalEl) statPresenceTotalEl.textContent = String(totalCount);
+    if (statPresenceSessionsEl) {
+      statPresenceSessionsEl.textContent =
+        totalSessions > 0 ? `${totalSessions} sesi login aktif` : "Belum ada sesi aktif";
+    }
+
+    const livePresenceKpi = document.querySelector('[data-presence-kpi="online"]');
+    if (livePresenceKpi) {
+      livePresenceKpi.classList.toggle("has-online", onlineCount > 0);
+    }
+
+    if (countPresenceAllEl) countPresenceAllEl.textContent = String(totalCount);
+    if (countPresenceOnlineEl) countPresenceOnlineEl.textContent = String(onlineCount);
+    if (countPresenceOfflineEl) countPresenceOfflineEl.textContent = String(offlineCount);
+
+    document.querySelectorAll("[data-presence-status]").forEach((btn) => {
+      const active = btn.dataset.presenceStatus === presenceStatusFilter;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    if (filterPresenceRoleSelect) {
+      filterPresenceRoleSelect.value = presenceRoleFilter;
+    }
+
+    if (presenceLastUpdatedEl) {
+      presenceLastUpdatedEl.textContent = accountStatusLastLoadedAt
+        ? `Diperbarui ${formatDeviceClock(new Date(accountStatusLastLoadedAt), true)}`
+        : "";
+    }
+
+    // Render division breakdown strip
+    if (presenceDivisionGridEl) {
+      const roleOrder = ["petugas", "kabid", "sekretaris", "kadin", "admin"];
+      const byRoleSource =
+        Array.isArray(accountStatusSummary.byRole) && accountStatusSummary.byRole.length > 0
+          ? accountStatusSummary.byRole
+          : roleOrder.map((rk) => {
+              const items = accountStatusList.filter((it) => it.role === rk);
+              const on = items.filter((it) => it.isOnline).length;
+              return {
+                role: rk,
+                roleLabel: (Data.ROLE_META[rk] && Data.ROLE_META[rk].badge) || rk,
+                total: items.length,
+                online: on,
+                offline: items.length - on
+              };
+            });
+
+      presenceDivisionGridEl.innerHTML = byRoleSource
+        .map((entry) => {
+          const isSelected = presenceRoleFilter === entry.role;
+          const hasOnline = entry.online > 0;
+          return `
+            <button type="button" class="presence-division-card ${isSelected ? "is-selected" : ""} ${hasOnline ? "has-online" : ""}" data-presence-division="${Data.escapeHtml(entry.role)}" aria-pressed="${isSelected ? "true" : "false"}">
+              <div class="presence-division-top">
+                <span class="presence-division-name">${Data.escapeHtml(entry.roleLabel)}</span>
+                ${hasOnline ? '<span class="live-dot-sm" aria-hidden="true"></span>' : '<span class="offline-dot-sm" aria-hidden="true"></span>'}
+              </div>
+              <div class="presence-division-stat">
+                <strong>${entry.online}</strong>
+                <span>aktif dari ${entry.total} akun</span>
+              </div>
+            </button>
+          `;
+        })
+        .join("");
+    }
+
+    const q = presenceSearch.trim().toLowerCase();
+    const filtered = accountStatusList.filter((item) => {
+      if (presenceStatusFilter === "online" && !item.isOnline) return false;
+      if (presenceStatusFilter === "offline" && item.isOnline) return false;
+      if (presenceRoleFilter !== "all" && item.role !== presenceRoleFilter) return false;
+      if (q) {
+        const statusKeywords = item.isOnline ? "aktif online login" : "tidak aktif offline";
+        const hay = `${item.username} ${item.roleLabel} ${item.role} ${statusKeywords}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (presenceCountSummaryEl) {
+      presenceCountSummaryEl.textContent =
+        filtered.length === totalCount
+          ? `${totalCount} akun (${onlineCount} aktif, ${offlineCount} tidak aktif)`
+          : `${filtered.length} dari ${totalCount} akun`;
+    }
+
+    if (filtered.length === 0) {
+      const msg =
+        totalCount === 0
+          ? "Belum ada akun yang tercatat di sistem."
+          : presenceStatusFilter === "online"
+            ? "Tidak ada akun yang sedang login pada filter saat ini."
+            : presenceStatusFilter === "offline"
+              ? "Semua akun pada filter saat ini sedang aktif login."
+              : "Tidak ada akun yang cocok dengan pencarian atau filter.";
+      tablePresenceListEl.innerHTML = `<tr class="is-empty-row"><td colspan="4" class="empty-state">${Data.escapeHtml(msg)}</td></tr>`;
+      return;
+    }
+
+    tablePresenceListEl.innerHTML = filtered
+      .map((item) => {
+        const selfPill = item.isCurrentUser
+          ? `<span class="device-self-pill">Anda</span>`
+          : "";
+        const disabledNote = !item.divisionEnabled
+          ? `<div class="presence-account-note">Akses divisi sedang dinonaktifkan</div>`
+          : !item.accountEnabled
+            ? `<div class="presence-account-note">Akses akun sedang dinonaktifkan</div>`
+            : "";
+
+        const statusBadgeHtml = item.isOnline
+          ? `<span class="device-status-pill is-online"><span class="live-dot-sm" aria-hidden="true"></span><span>Sedang Aktif</span></span>`
+          : `<span class="device-status-pill is-offline"><span class="offline-dot-sm" aria-hidden="true"></span><span>Tidak Aktif</span></span>`;
+
+        const sessionMetaHtml = item.isOnline
+          ? `
+              <div class="presence-session-primary">Aktif ${Data.escapeHtml(formatRelativeTimeId(item.lastSeenAt, nowMs))}${
+                item.activeSessions > 1 ? ` · ${item.activeSessions} sesi` : ""
+              }</div>
+              ${
+                item.loggedInAt
+                  ? `<div class="presence-session-sub">Masuk ${Data.escapeHtml(formatDeviceSmartWhen(item.loggedInAt, nowMs))}</div>`
+                  : ""
+              }
+            `
+          : `<span class="cell-secondary cell-muted-note">Sedang tidak login</span>`;
+
+        return `
+          <tr>
+            <td class="col-presence-name">
+              <div class="presence-name-row">
+                <span class="cell-primary">${Data.escapeHtml(item.username)}</span>
+                ${selfPill}
+              </div>
+              ${disabledNote}
+            </td>
+            <td class="col-presence-role" data-label="Divisi">
+              <span class="notify-unit-pill">${Data.escapeHtml(item.roleLabel)}</span>
+            </td>
+            <td class="col-presence-status">${statusBadgeHtml}</td>
+            <td class="col-presence-session" data-label="Sesi">${sessionMetaHtml}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  // ==========================================================================
   // Page 4: Admin Roles & Personnel Accounts
   // ==========================================================================
   function isDivisionActive(roleKey) {
@@ -2547,6 +2804,8 @@
       renderStatisticsPage();
     } else if (currentPage === "complaints") {
       renderComplaintsPage();
+    } else if (currentPage === "presence") {
+      renderPresencePage();
     } else if (currentPage === "users") {
       renderUsersPage();
     } else if (currentPage === "citizens") {
@@ -4323,6 +4582,7 @@
           // Ignore transient refresh error; role status already saved
         }
       }
+      loadAccountStatus({ silent: true });
       closeModalUser();
       renderAll();
       showToast(
@@ -4491,6 +4751,7 @@
       closeModalEditAccount();
       renderSidebarAndTopbar();
       renderUsersPage();
+      loadAccountStatus({ silent: true });
 
       const roleLabel =
         (Data.ROLE_META[nextRole] && Data.ROLE_META[nextRole].badge) || nextRole;
@@ -4541,6 +4802,7 @@
       }
       renderEditAccountContext(updated || existing);
       renderUsersPage();
+      loadAccountStatus({ silent: true });
 
       if (result.revokedCount > 0) {
         showToast(
@@ -4620,6 +4882,7 @@
       closeModalDeleteAccount();
       renderSidebarAndTopbar();
       renderUsersPage();
+      loadAccountStatus({ silent: true });
 
       const revNote =
         result && result.revokedCount > 0
@@ -6171,6 +6434,7 @@
         if (inpAccountUsername) inpAccountUsername.value = "";
         renderSidebarAndTopbar();
         renderUsersPage();
+        loadAccountStatus({ silent: true });
         const roleBadge = (Data.ROLE_META[roleVal] && Data.ROLE_META[roleVal].badge) || roleVal;
         const divNote = !isDivisionActive(roleVal)
           ? " Catatan: divisi ini sedang nonaktif."
@@ -6206,6 +6470,7 @@
             const idx = personnelAccounts.findIndex((a) => a.id === accId);
             if (idx !== -1 && updated) personnelAccounts[idx] = updated;
             renderUsersPage();
+            loadAccountStatus({ silent: true });
             const revNote =
               result && result.sessionsRevoked > 0
                 ? ` (${result.sessionsRevoked} sesi aktif dikeluarkan)`
@@ -6800,6 +7065,54 @@
     }
   });
 
+  // Account Presence Page Event Listeners (All Roles)
+  document.querySelectorAll("[data-presence-kpi]").forEach((card) => {
+    card.addEventListener("click", () => {
+      presenceStatusFilter = card.dataset.presenceKpi || "all";
+      renderPresencePage();
+    });
+  });
+
+  document.querySelectorAll("[data-presence-status]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      presenceStatusFilter = btn.dataset.presenceStatus || "all";
+      renderPresencePage();
+    });
+  });
+
+  if (presenceDivisionGridEl) {
+    presenceDivisionGridEl.addEventListener("click", (event) => {
+      const card = event.target.closest("[data-presence-division]");
+      if (!card) return;
+      const roleKey = card.dataset.presenceDivision || "all";
+      presenceRoleFilter = presenceRoleFilter === roleKey ? "all" : roleKey;
+      renderPresencePage();
+    });
+  }
+
+  if (filterPresenceRoleSelect) {
+    filterPresenceRoleSelect.addEventListener("change", () => {
+      presenceRoleFilter = filterPresenceRoleSelect.value || "all";
+      renderPresencePage();
+    });
+  }
+
+  if (searchPresenceInput) {
+    searchPresenceInput.addEventListener("input", () => {
+      presenceSearch = searchPresenceInput.value;
+      renderPresencePage();
+    });
+  }
+
+  if (btnRefreshPresence) {
+    btnRefreshPresence.addEventListener("click", async () => {
+      const ok = await loadAccountStatus({ silent: false });
+      if (ok) {
+        showToast("Status akun berhasil diperbarui.", "info");
+      }
+    });
+  }
+
   // Device Activity Page Event Listeners (Admin)
   document.querySelectorAll("[data-device-kpi]").forEach((card) => {
     card.addEventListener("click", () => {
@@ -6955,7 +7268,8 @@
         remoteCitizens,
         remoteNotifyEmails,
         remoteDevices,
-        remoteAccounts
+        remoteAccounts,
+        remoteAccountStatus
       ] = await Promise.all([
         Data.fetchRoles(),
         Data.fetchComplaints(),
@@ -6968,7 +7282,10 @@
           : Promise.resolve(deviceActivities),
         currentRole === "admin" && typeof Data.fetchAccounts === "function"
           ? Data.fetchAccounts().catch(() => personnelAccounts)
-          : Promise.resolve(personnelAccounts)
+          : Promise.resolve(personnelAccounts),
+        typeof Data.fetchAccountStatus === "function"
+          ? Data.fetchAccountStatus().catch(() => null)
+          : Promise.resolve(null)
       ]);
 
       users = Array.isArray(remoteRoles) ? remoteRoles : users;
@@ -6982,6 +7299,11 @@
       if (currentRole === "admin" && Array.isArray(remoteAccounts)) {
         personnelAccounts = remoteAccounts;
         accountsLastLoadedAt = Date.now();
+      }
+      if (remoteAccountStatus && Array.isArray(remoteAccountStatus.items)) {
+        accountStatusList = remoteAccountStatus.items;
+        accountStatusSummary = remoteAccountStatus.summary || accountStatusSummary;
+        accountStatusLastLoadedAt = Date.now();
       }
       lastSyncedAt = Date.now();
 
@@ -7045,6 +7367,17 @@
       }
     });
   }
+
+  // Quiet background refresh for Account Login Presence (ALL roles)
+  setInterval(() => {
+    if (document.hidden) return;
+    const elapsed = Date.now() - accountStatusLastLoadedAt;
+    if (currentPage === "presence" && elapsed >= 14000) {
+      loadAccountStatus({ silent: true });
+    } else if (currentPage !== "presence" && elapsed >= 45000) {
+      loadAccountStatus({ silent: true });
+    }
+  }, 15000);
 
   // Quiet background refresh for Admin device monitor & personnel accounts (no toasts/flicker)
   if (currentRole === "admin") {

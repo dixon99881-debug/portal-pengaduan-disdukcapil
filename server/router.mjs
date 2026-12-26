@@ -109,6 +109,7 @@ const ALLOWED_PAGES = new Set([
   "statistics",
   "complaints",
   "create",
+  "presence",
   "users",
   "citizens",
   "notifications",
@@ -923,6 +924,14 @@ export function createApiRouter({ db, config }) {
 
       resetServerLoginGuard(db, clientIp);
 
+      // Clean up any previous session cookie on this browser before creating a new session
+      // so switching accounts without clicking Logout never leaves orphaned "active" sessions.
+      const prevCookies = parseCookies(request.headers.get("cookie"));
+      const prevRawToken = prevCookies[SESSION_COOKIE_NAME];
+      if (prevRawToken) {
+        db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashSessionToken(prevRawToken));
+      }
+
       const { rawToken, tokenHash } = createSessionToken();
       const now = Date.now();
       const nowIso = new Date(now).toISOString();
@@ -1011,6 +1020,143 @@ export function createApiRouter({ db, config }) {
         200,
         { "Set-Cookie": buildClearSessionCookieHeader({ secure: secureCookie }) }
       );
+    }
+
+    // ----------------------------------------------------------------------
+    // 4B. Account Active / Inactive Presence Status (Read-Only, ALL Roles)
+    // ----------------------------------------------------------------------
+    if (pathname === "/api/account-status" && method === "GET") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+
+      const nowIso = new Date().toISOString();
+      // Remove genuinely expired sessions so counts always reflect live logins
+      db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(nowIso);
+
+      const roleRows = db.prepare("SELECT role, active FROM portal_roles").all();
+      const roleActiveMap = new Map();
+      roleRows.forEach((r) => {
+        roleActiveMap.set(normalizeRoleKey(r.role), Boolean(r.active));
+      });
+
+      const ROLE_ORDER = {
+        petugas: 1,
+        kabid: 2,
+        sekretaris: 3,
+        kadin: 4,
+        admin: 5
+      };
+
+      const adminStats = db
+        .prepare(
+          `SELECT
+            COUNT(*) AS active_sessions,
+            MAX(last_seen_at) AS last_seen_at,
+            MIN(created_at) AS logged_in_at
+           FROM sessions
+           WHERE role = 'admin' AND expires_at > ?`
+        )
+        .get(nowIso);
+
+      const adminSessionCount = Number(adminStats?.active_sessions || 0);
+      const items = [
+        {
+          key: "admin",
+          account_id: null,
+          role: "admin",
+          role_label: ROLE_META.admin.badge,
+          username: ROLE_META.admin.badge,
+          is_online: adminSessionCount > 0,
+          active_sessions: adminSessionCount,
+          last_seen_at: adminSessionCount > 0 ? String(adminStats?.last_seen_at || "") : "",
+          logged_in_at: adminSessionCount > 0 ? String(adminStats?.logged_in_at || "") : "",
+          account_enabled: true,
+          division_enabled: true,
+          is_current_user: check.auth.role === "admin"
+        }
+      ];
+
+      const userRows = db
+        .prepare(
+          `SELECT
+            u.id,
+            u.role,
+            u.username,
+            u.active,
+            (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions,
+            (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_seen_at,
+            (SELECT MIN(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS logged_in_at
+           FROM portal_users u`
+        )
+        .all(nowIso, nowIso, nowIso);
+
+      for (const row of userRows) {
+        const roleKey = normalizeRoleKey(row.role);
+        if (!ROLE_META[roleKey]) continue;
+        const activeSessions = Number(row.active_sessions || 0);
+        const divisionEnabled = roleActiveMap.has(roleKey) ? roleActiveMap.get(roleKey) : true;
+        const accountEnabled = Boolean(row.active) && divisionEnabled;
+        const numericId = Number(row.id);
+
+        items.push({
+          key: `user_${numericId}`,
+          account_id: numericId,
+          role: roleKey,
+          role_label: ROLE_META[roleKey].badge,
+          username: String(row.username || "").trim(),
+          is_online: activeSessions > 0,
+          active_sessions: activeSessions,
+          last_seen_at: activeSessions > 0 ? String(row.last_seen_at || "") : "",
+          logged_in_at: activeSessions > 0 ? String(row.logged_in_at || "") : "",
+          account_enabled: accountEnabled,
+          division_enabled: divisionEnabled,
+          is_current_user: check.auth.role !== "admin" && check.auth.accountId === numericId
+        });
+      }
+
+      items.sort((a, b) => {
+        if (a.is_online !== b.is_online) return a.is_online ? -1 : 1;
+        if (a.is_online && a.is_current_user !== b.is_current_user) {
+          return a.is_current_user ? -1 : 1;
+        }
+        if (a.is_online && b.is_online) {
+          const aMs = Date.parse(a.last_seen_at || "") || 0;
+          const bMs = Date.parse(b.last_seen_at || "") || 0;
+          if (aMs !== bMs) return bMs - aMs;
+        }
+        const roleDiff = (ROLE_ORDER[a.role] || 99) - (ROLE_ORDER[b.role] || 99);
+        if (roleDiff !== 0) return roleDiff;
+        return a.username.localeCompare(b.username, "id-ID", { sensitivity: "base" });
+      });
+
+      const byRoleKeys = ["petugas", "kabid", "sekretaris", "kadin", "admin"];
+      const byRole = byRoleKeys.map((roleKey) => {
+        const list = items.filter((it) => it.role === roleKey);
+        const online = list.filter((it) => it.is_online).length;
+        return {
+          role: roleKey,
+          role_label: ROLE_META[roleKey].badge,
+          total: list.length,
+          online,
+          offline: list.length - online
+        };
+      });
+
+      const onlineCount = items.filter((it) => it.is_online).length;
+      const totalSessions = items.reduce((sum, it) => sum + it.active_sessions, 0);
+
+      return jsonResponse({
+        ok: true,
+        serverTime: nowIso,
+        summary: {
+          total: items.length,
+          online: onlineCount,
+          offline: items.length - onlineCount,
+          totalSessions,
+          byRole
+        },
+        data: items
+      });
     }
 
     // ----------------------------------------------------------------------

@@ -3188,6 +3188,47 @@
     align-self: center;
   }
 
+  /* Table 2C: Status Akun Login (Semua Peran) */
+  .data-table--presence td.col-presence-name {
+    grid-column: 1 / 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .data-table--presence td.col-presence-status {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+  }
+
+  .data-table--presence td.col-presence-role {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .data-table--presence td.col-presence-session {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .data-table--presence td.col-presence-role::before,
+  .data-table--presence td.col-presence-session::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
   .data-table--accounts td.col-account-status {
     grid-column: 2 / 3;
     grid-row: 1;
@@ -4885,5 +4926,129 @@
   #btn-edit-account-force-logout {
     flex: 1 1 auto;
     width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Account Login Presence Panel (All Roles)
+   ========================================================================== */
+.kpi-strip--presence {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.presence-division-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.presence-division-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  text-align: left;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.presence-division-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.presence-division-card.is-selected {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.1);
+}
+
+.presence-division-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.presence-division-name {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presence-division-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.presence-division-stat strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.presence-division-card.has-online .presence-division-stat strong {
+  color: #86efac;
+}
+
+.presence-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.presence-account-note {
+  font-size: 0.71875rem;
+  color: #fcd34d;
+  margin-top: 2px;
+}
+
+.offline-dot-sm {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.presence-session-primary {
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.presence-session-sub {
+  font-size: 0.71875rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1020px) {
+  .presence-division-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-strip--presence {
+    grid-template-columns: 1fr;
+  }
+
+  .presence-division-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

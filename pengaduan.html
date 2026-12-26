@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local4" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local5" />
 </head>
 <body>
   <div class="app-layout">
@@ -84,6 +84,18 @@
               </svg>
               <span>Buat Pengaduan</span>
             </span>
+          </button>
+
+          <button type="button" id="nav-presence" class="nav-item" data-nav="presence">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <polyline points="16 11 18 13 22 9" />
+              </svg>
+              <span>Status Akun</span>
+            </span>
+            <span id="nav-badge-presence" class="nav-badge nav-badge-live" title="Akun sedang login saat ini">0</span>
           </button>
 
           <button type="button" id="nav-users" class="nav-item" data-nav="users" hidden>
@@ -641,6 +653,110 @@
                 </div>
               </details>
             </aside>
+          </div>
+        </section>
+
+        <!-- PAGE 3B: STATUS AKUN LOGIN (SEMUA PERAN) -->
+        <section id="page-presence" class="page-section" hidden aria-label="Status akun aktif dan tidak aktif">
+          <div class="kpi-strip kpi-strip--presence" aria-label="Ringkasan status akun">
+            <button type="button" class="kpi-cell is-live-kpi" data-presence-kpi="online">
+              <span class="kpi-label kpi-label-live">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>Sedang Aktif</span>
+              </span>
+              <span id="stat-presence-online" class="kpi-value">0</span>
+              <span class="kpi-sub">Akun yang sedang login</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-presence-kpi="offline">
+              <span class="kpi-label">Tidak Aktif</span>
+              <span id="stat-presence-offline" class="kpi-value">0</span>
+              <span class="kpi-sub">Akun tidak sedang login</span>
+            </button>
+
+            <button type="button" class="kpi-cell" data-presence-kpi="all">
+              <span class="kpi-label">Total Akun</span>
+              <span id="stat-presence-total" class="kpi-value">0</span>
+              <span id="stat-presence-sessions" class="kpi-sub">0 sesi aktif</span>
+            </button>
+          </div>
+
+          <div id="presence-division-grid" class="presence-division-grid" aria-label="Ringkasan status akun per divisi"></div>
+
+          <div class="surface-card table-panel">
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <div class="segmented-control" role="group" aria-label="Filter status login akun">
+                  <button type="button" class="seg-btn is-active" data-presence-status="all" aria-pressed="true">
+                    <span>Semua</span>
+                    <span id="count-presence-all" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn seg-btn-live" data-presence-status="online" aria-pressed="false">
+                    <span class="live-dot-sm" aria-hidden="true"></span>
+                    <span>Sedang Aktif</span>
+                    <span id="count-presence-online" class="seg-count">0</span>
+                  </button>
+                  <button type="button" class="seg-btn" data-presence-status="offline" aria-pressed="false">
+                    <span>Tidak Aktif</span>
+                    <span id="count-presence-offline" class="seg-count">0</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <div class="field filter-select-field">
+                  <select id="filter-presence-role" aria-label="Filter divisi akun">
+                    <option value="all">Semua Divisi</option>
+                    <option value="petugas">Petugas Loket</option>
+                    <option value="kabid">Kabid</option>
+                    <option value="sekretaris">Sekretaris Dinas</option>
+                    <option value="kadin">Kepala Dinas</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-presence" maxlength="80" placeholder="Cari nama akun atau divisi..." aria-label="Cari status akun" />
+                </label>
+
+                <button type="button" id="btn-refresh-presence" class="btn-secondary btn-sm" title="Segarkan status akun">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                  <span>Segarkan</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="devices-meta-bar">
+              <div class="devices-meta-left">
+                <span id="presence-count-summary" class="citizens-summary-count">0 akun</span>
+                <span class="devices-meta-sep" aria-hidden="true">&middot;</span>
+                <span class="devices-meta-hint">Akun berstatus Sedang Aktif saat sedang login ke sistem (diperbarui otomatis setiap 15 detik)</span>
+              </div>
+              <div class="devices-meta-right">
+                <span id="presence-last-updated" class="devices-updated-text"></span>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--presence">
+                <thead>
+                  <tr>
+                    <th>Akun / Nama</th>
+                    <th>Divisi / Peran</th>
+                    <th>Status Login</th>
+                    <th>Keterangan Sesi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-presence-list"></tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -1693,10 +1809,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local4" defer></script>
-  <script src="js/data.js?v=local4" defer></script>
-  <script src="js/attachments.js?v=local4" defer></script>
-  <script src="js/statistics.js?v=local4" defer></script>
-  <script src="js/pengaduan.js?v=local4" defer></script>
+  <script src="js/device-tracker.js?v=local5" defer></script>
+  <script src="js/data.js?v=local5" defer></script>
+  <script src="js/attachments.js?v=local5" defer></script>
+  <script src="js/statistics.js?v=local5" defer></script>
+  <script src="js/pengaduan.js?v=local5" defer></script>
 </body>
 </html>
