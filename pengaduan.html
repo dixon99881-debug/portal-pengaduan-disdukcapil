@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local5" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local6" />
 </head>
 <body>
   <div class="app-layout">
@@ -809,7 +809,7 @@
             <div class="panel-header panel-header-flush">
               <div class="panel-title-group">
                 <h2 class="panel-title">Akun Personel Terdaftar per Divisi</h2>
-                <p class="panel-subtitle">Setiap personel menggunakan nama mereka sendiri sebagai username dengan kata sandi universal divisinya</p>
+                <p class="panel-subtitle">Setiap personel masuk menggunakan nama (username) dan kata sandi pribadi masing-masing</p>
               </div>
               <span id="accounts-count-summary" class="citizens-summary-count">0 akun</span>
             </div>
@@ -830,7 +830,18 @@
                   type="text"
                   id="inp-account-username"
                   maxlength="60"
-                  placeholder="Tambah nama personel baru (contoh: Budi Santoso)"
+                  placeholder="Nama personel baru (contoh: Budi Santoso)"
+                  required
+                />
+              </div>
+              <div class="field account-create-password">
+                <label for="inp-account-password" class="sr-only">Kata Sandi Akun</label>
+                <input
+                  type="password"
+                  id="inp-account-password"
+                  maxlength="64"
+                  autocomplete="new-password"
+                  placeholder="Kata sandi (min. 4 karakter, mudah diingat)"
                   required
                 />
               </div>
@@ -1754,11 +1765,26 @@
             </div>
           </div>
 
+          <div class="field">
+            <div class="field-label-row">
+              <label for="inp-edit-account-password">Reset Kata Sandi</label>
+              <span class="optional-tag">Opsional</span>
+            </div>
+            <input
+              type="password"
+              id="inp-edit-account-password"
+              maxlength="64"
+              autocomplete="new-password"
+              placeholder="Kosongkan jika tidak mengubah kata sandi"
+            />
+            <span class="form-hint">Isi minimal 4 karakter yang mudah diingat apabila personel lupa kata sandi.</span>
+          </div>
+
           <div id="edit-account-division-warning" class="inline-alert is-warning" hidden></div>
 
           <div class="inline-alert is-info">
             <div class="inline-alert-title">Keamanan Sesi Otomatis</div>
-            <div>Memindahkan divisi atau menonaktifkan akun akan langsung mengeluarkan seluruh sesi aktif personel tersebut. Setelah pindah divisi, personel masuk menggunakan kata sandi universal divisi barunya.</div>
+            <div>Memindahkan divisi, menonaktifkan akun, atau mengatur ulang kata sandi akan langsung mengeluarkan seluruh sesi aktif personel tersebut. Personel masuk kembali menggunakan nama dan kata sandi pribadinya.</div>
           </div>
 
           <div id="edit-account-error" class="inline-alert is-danger" hidden aria-live="polite"></div>
@@ -1809,10 +1835,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local5" defer></script>
-  <script src="js/data.js?v=local5" defer></script>
-  <script src="js/attachments.js?v=local5" defer></script>
-  <script src="js/statistics.js?v=local5" defer></script>
-  <script src="js/pengaduan.js?v=local5" defer></script>
+  <script src="js/device-tracker.js?v=local6" defer></script>
+  <script src="js/data.js?v=local6" defer></script>
+  <script src="js/attachments.js?v=local6" defer></script>
+  <script src="js/statistics.js?v=local6" defer></script>
+  <script src="js/pengaduan.js?v=local6" defer></script>
 </body>
 </html>

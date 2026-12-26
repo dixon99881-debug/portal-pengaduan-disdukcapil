@@ -913,3 +913,27 @@ body {
   color: inherit;
   text-decoration-color: currentColor;
 }
+
+.signup-password-reminder {
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  background: rgba(245, 158, 11, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.signup-password-reminder-title {
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: #fcd34d;
+  letter-spacing: -0.005em;
+}
+
+.signup-password-reminder-text {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}

@@ -38,6 +38,12 @@
     : [];
   const signupUsernameInput = document.getElementById("signup-username");
   const signupUsernameError = document.getElementById("signup-username-error");
+  const signupPasswordInput = document.getElementById("signup-password");
+  const signupPasswordError = document.getElementById("signup-password-error");
+  const toggleSignupPasswordBtn = document.getElementById("toggle-signup-password");
+  const signupPasswordConfirmInput = document.getElementById("signup-password-confirm");
+  const signupPasswordConfirmError = document.getElementById("signup-password-confirm-error");
+  const toggleSignupPasswordConfirmBtn = document.getElementById("toggle-signup-password-confirm");
   const signupSubmitBtn = document.getElementById("signup-submit-btn");
   const signupBtnText = signupSubmitBtn ? signupSubmitBtn.querySelector(".btn-text") : null;
   const signupBtnSpinner = signupSubmitBtn ? signupSubmitBtn.querySelector(".btn-spinner") : null;
@@ -134,14 +140,16 @@
     return Promise.resolve(fallbackCopyText(text));
   }
 
+  function setPasswordInputVisibility(inputEl, toggleBtnEl, visible, labelShow = "Tampilkan kata sandi", labelHide = "Sembunyikan kata sandi") {
+    if (!inputEl || !toggleBtnEl) return;
+    inputEl.type = visible ? "text" : "password";
+    toggleBtnEl.classList.toggle("is-visible", visible);
+    toggleBtnEl.setAttribute("aria-pressed", String(visible));
+    toggleBtnEl.setAttribute("aria-label", visible ? labelHide : labelShow);
+  }
+
   function setPasswordVisibility(visible) {
-    passwordInput.type = visible ? "text" : "password";
-    togglePasswordBtn.classList.toggle("is-visible", visible);
-    togglePasswordBtn.setAttribute("aria-pressed", String(visible));
-    togglePasswordBtn.setAttribute(
-      "aria-label",
-      visible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
-    );
+    setPasswordInputVisibility(passwordInput, togglePasswordBtn, visible);
   }
 
   function formatCountdown(ms) {
@@ -370,6 +378,16 @@
     setFieldError(loginUsernameInput, loginUsernameError, "");
     setFieldError(passwordInput, passwordError, "");
     setFieldError(signupUsernameInput, signupUsernameError, "");
+    setFieldError(signupPasswordInput, signupPasswordError, "");
+    setFieldError(signupPasswordConfirmInput, signupPasswordConfirmError, "");
+    setPasswordInputVisibility(signupPasswordInput, toggleSignupPasswordBtn, false);
+    setPasswordInputVisibility(
+      signupPasswordConfirmInput,
+      toggleSignupPasswordConfirmBtn,
+      false,
+      "Tampilkan konfirmasi kata sandi",
+      "Sembunyikan konfirmasi kata sandi"
+    );
 
     if (!keepBanner) {
       hideBanner({ force: true });
@@ -430,6 +448,23 @@
 
   function validatePassword(value) {
     if (!value) return "Kata sandi wajib diisi.";
+    return "";
+  }
+
+  function validateSignupPassword(value) {
+    if (window.PortalData && typeof window.PortalData.validateAccountPassword === "function") {
+      const check = window.PortalData.validateAccountPassword(value);
+      return check.ok ? "" : check.message;
+    }
+    if (!value || !String(value).trim()) return "Kata sandi wajib diisi.";
+    if (String(value).length < 4) return "Kata sandi minimal 4 karakter.";
+    if (String(value).length > 64) return "Kata sandi maksimal 64 karakter.";
+    return "";
+  }
+
+  function validateSignupPasswordConfirm(passwordVal, confirmVal) {
+    if (!confirmVal) return "Ulangi kata sandi untuk konfirmasi.";
+    if (passwordVal !== confirmVal) return "Konfirmasi kata sandi tidak cocok.";
     return "";
   }
 
@@ -648,6 +683,30 @@
     setPasswordVisibility(passwordInput.type === "password");
   });
 
+  if (toggleSignupPasswordBtn && signupPasswordInput) {
+    toggleSignupPasswordBtn.addEventListener("click", () => {
+      if (signupPasswordInput.disabled) return;
+      setPasswordInputVisibility(
+        signupPasswordInput,
+        toggleSignupPasswordBtn,
+        signupPasswordInput.type === "password"
+      );
+    });
+  }
+
+  if (toggleSignupPasswordConfirmBtn && signupPasswordConfirmInput) {
+    toggleSignupPasswordConfirmBtn.addEventListener("click", () => {
+      if (signupPasswordConfirmInput.disabled) return;
+      setPasswordInputVisibility(
+        signupPasswordConfirmInput,
+        toggleSignupPasswordConfirmBtn,
+        signupPasswordConfirmInput.type === "password",
+        "Tampilkan konfirmasi kata sandi",
+        "Sembunyikan konfirmasi kata sandi"
+      );
+    });
+  }
+
   roleRadios.forEach((radio) => {
     radio.addEventListener("change", () => {
       syncRoleSelection();
@@ -715,6 +774,49 @@
     signupUsernameInput.addEventListener("input", () => {
       if (signupUsernameError && signupUsernameError.textContent) {
         setFieldError(signupUsernameInput, signupUsernameError, validateUsername(signupUsernameInput.value));
+      }
+      hideBanner();
+    });
+  }
+
+  if (signupPasswordInput) {
+    signupPasswordInput.addEventListener("input", () => {
+      if (signupPasswordError && signupPasswordError.textContent) {
+        setFieldError(
+          signupPasswordInput,
+          signupPasswordError,
+          validateSignupPassword(signupPasswordInput.value)
+        );
+      }
+      if (
+        signupPasswordConfirmInput &&
+        signupPasswordConfirmError &&
+        signupPasswordConfirmError.textContent
+      ) {
+        setFieldError(
+          signupPasswordConfirmInput,
+          signupPasswordConfirmError,
+          validateSignupPasswordConfirm(
+            signupPasswordInput.value,
+            signupPasswordConfirmInput.value
+          )
+        );
+      }
+      hideBanner();
+    });
+  }
+
+  if (signupPasswordConfirmInput) {
+    signupPasswordConfirmInput.addEventListener("input", () => {
+      if (signupPasswordConfirmError && signupPasswordConfirmError.textContent) {
+        setFieldError(
+          signupPasswordConfirmInput,
+          signupPasswordConfirmError,
+          validateSignupPasswordConfirm(
+            signupPasswordInput ? signupPasswordInput.value : "",
+            signupPasswordConfirmInput.value
+          )
+        );
       }
       hideBanner();
     });
@@ -964,7 +1066,7 @@
   });
 
   // ==========================================================================
-  // Sign Up Submit Handler (Division + Name Only, No Password Creation)
+  // Sign Up Submit Handler (Division + Name + Personal Password)
   // ==========================================================================
   if (signupForm) {
     signupForm.addEventListener("submit", async (event) => {
@@ -976,10 +1078,16 @@
 
       const selectedRole = getSelectedSignupRole();
       const usernameValue = signupUsernameInput ? signupUsernameInput.value.trim() : "";
+      const signupPassVal = signupPasswordInput ? signupPasswordInput.value : "";
+      const signupPassConfirmVal = signupPasswordConfirmInput
+        ? signupPasswordConfirmInput.value
+        : "";
       const captchaAnswer = captchaInput ? captchaInput.value.trim().toUpperCase() : "";
 
       const rMsg = selectedRole ? "" : "Silakan pilih divisi/peran terlebih dahulu.";
       const uMsg = validateUsername(usernameValue);
+      const pMsg = validateSignupPassword(signupPassVal);
+      const pcMsg = pMsg ? "" : validateSignupPasswordConfirm(signupPassVal, signupPassConfirmVal);
       let cMsg = "";
       if (captchaEnabled) {
         if (!captchaId) {
@@ -991,6 +1099,8 @@
 
       setRoleError(rMsg, signupRoleGrid, signupRoleError);
       setFieldError(signupUsernameInput, signupUsernameError, uMsg);
+      setFieldError(signupPasswordInput, signupPasswordError, pMsg);
+      setFieldError(signupPasswordConfirmInput, signupPasswordConfirmError, pcMsg);
       setCaptchaError(cMsg);
 
       if (rMsg) {
@@ -1001,6 +1111,14 @@
         if (signupUsernameInput) signupUsernameInput.focus();
         return;
       }
+      if (pMsg) {
+        if (signupPasswordInput) signupPasswordInput.focus();
+        return;
+      }
+      if (pcMsg) {
+        if (signupPasswordConfirmInput) signupPasswordConfirmInput.focus();
+        return;
+      }
       if (cMsg) {
         if (captchaInput && !captchaInput.disabled) captchaInput.focus();
         return;
@@ -1008,6 +1126,10 @@
 
       isSigningUp = true;
       if (signupUsernameInput) signupUsernameInput.disabled = true;
+      if (signupPasswordInput) signupPasswordInput.disabled = true;
+      if (signupPasswordConfirmInput) signupPasswordConfirmInput.disabled = true;
+      if (toggleSignupPasswordBtn) toggleSignupPasswordBtn.disabled = true;
+      if (toggleSignupPasswordConfirmBtn) toggleSignupPasswordConfirmBtn.disabled = true;
       if (signupSubmitBtn) signupSubmitBtn.disabled = true;
       setCaptchaDisabled(true);
       if (signupBtnText) signupBtnText.textContent = "Mendaftarkan...";
@@ -1017,6 +1139,7 @@
         const result =
           window.PortalData && typeof window.PortalData.attemptSignup === "function"
             ? await window.PortalData.attemptSignup(selectedRole, usernameValue, {
+                password: signupPassVal,
                 captchaId,
                 captchaAnswer
               })
@@ -1024,6 +1147,10 @@
 
         isSigningUp = false;
         if (signupUsernameInput) signupUsernameInput.disabled = false;
+        if (signupPasswordInput) signupPasswordInput.disabled = false;
+        if (signupPasswordConfirmInput) signupPasswordConfirmInput.disabled = false;
+        if (toggleSignupPasswordBtn) toggleSignupPasswordBtn.disabled = false;
+        if (toggleSignupPasswordConfirmBtn) toggleSignupPasswordConfirmBtn.disabled = false;
         if (signupSubmitBtn) signupSubmitBtn.disabled = false;
         setCaptchaDisabled(false);
         if (signupBtnSpinner) signupBtnSpinner.hidden = true;
@@ -1050,6 +1177,16 @@
             return;
           }
 
+          if (result.reason === "invalid_password") {
+            setFieldError(
+              signupPasswordInput,
+              signupPasswordError,
+              result.message || "Kata sandi tidak valid."
+            );
+            if (signupPasswordInput) signupPasswordInput.focus();
+            return;
+          }
+
           if (result.reason === "username_exists") {
             const msg = result.message || `Nama "${usernameValue}" sudah terdaftar di divisi ini.`;
             showBanner(
@@ -1068,13 +1205,15 @@
         const roleLabel = result.roleLabel || getRoleBadge(selectedRole);
 
         if (signupUsernameInput) signupUsernameInput.value = "";
+        if (signupPasswordInput) signupPasswordInput.value = "";
+        if (signupPasswordConfirmInput) signupPasswordConfirmInput.value = "";
         setAuthMode("login", {
           keepBanner: true,
           prefillRole: selectedRole,
           prefillUsername: registeredName
         });
         showBanner(
-          `Akun "${registeredName}" pada divisi ${roleLabel} berhasil didaftarkan. Masukkan kata sandi divisi untuk masuk.`,
+          `Akun "${registeredName}" pada divisi ${roleLabel} berhasil didaftarkan. Masuk menggunakan kata sandi yang baru saja Anda buat.`,
           "success"
         );
         if (!passwordInput.disabled) {
@@ -1083,6 +1222,10 @@
       } catch (_) {
         isSigningUp = false;
         if (signupUsernameInput) signupUsernameInput.disabled = false;
+        if (signupPasswordInput) signupPasswordInput.disabled = false;
+        if (signupPasswordConfirmInput) signupPasswordConfirmInput.disabled = false;
+        if (toggleSignupPasswordBtn) toggleSignupPasswordBtn.disabled = false;
+        if (toggleSignupPasswordConfirmBtn) toggleSignupPasswordConfirmBtn.disabled = false;
         if (signupSubmitBtn) signupSubmitBtn.disabled = false;
         setCaptchaDisabled(false);
         if (signupBtnSpinner) signupBtnSpinner.hidden = true;

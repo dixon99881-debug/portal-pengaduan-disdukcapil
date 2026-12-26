@@ -1066,6 +1066,22 @@
     return { ok: true, value: clean };
   }
 
+  function validateAccountPassword(value) {
+    if (typeof value !== "string" || value.length === 0 || value.trim().length === 0) {
+      return { ok: false, message: "Kata sandi wajib diisi." };
+    }
+    if (value.length < 4) {
+      return { ok: false, message: "Kata sandi minimal 4 karakter." };
+    }
+    if (value.length > LOGIN_GUARD_CONFIG.maxPasswordLength) {
+      return {
+        ok: false,
+        message: `Kata sandi maksimal ${LOGIN_GUARD_CONFIG.maxPasswordLength} karakter.`
+      };
+    }
+    return { ok: true, value };
+  }
+
   function mapAccountFromDb(row) {
     if (!row || typeof row !== "object") return null;
     const role = normalizeRoleKey(row.role);
@@ -1075,6 +1091,7 @@
       role,
       username: String(row.username || "").trim(),
       active: row.active !== false,
+      hasPassword: Boolean(row.has_password),
       activeSessions: Number(row.active_sessions || 0),
       lastSeenAt: String(row.last_seen_at || ""),
       createdAt: String(row.created_at || ""),
@@ -1087,13 +1104,15 @@
     return (res.data || []).map(mapAccountFromDb).filter(Boolean);
   }
 
-  async function createAccountRemote({ role, username }) {
+  async function createAccountRemote({ role, username, password }) {
     const normalizedRole = normalizeRoleKey(role);
     const check = validateUsername(username);
     if (!check.ok) throw new Error(check.message);
+    const passCheck = validateAccountPassword(password);
+    if (!passCheck.ok) throw new Error(passCheck.message);
     const res = await localApiJson("/api/users", {
       method: "POST",
-      body: { role: normalizedRole, username: check.value }
+      body: { role: normalizedRole, username: check.value, password: passCheck.value }
     });
     return mapAccountFromDb(res.data);
   }
@@ -1110,6 +1129,7 @@
     return {
       account: mapAccountFromDb(res.data),
       roleChanged: Boolean(res.roleChanged),
+      passwordChanged: Boolean(res.passwordChanged),
       sessionsRevoked: Number(res.sessionsRevoked || 0)
     };
   }
@@ -1896,7 +1916,7 @@
     return getLoginGuardStatus();
   }
 
-  async function attemptSignup(role, username, { captchaId = "", captchaAnswer = "" } = {}) {
+  async function attemptSignup(role, username, { password = "", captchaId = "", captchaAnswer = "" } = {}) {
     const normalizedRole = normalizeRoleKey(role);
     if (!ROLE_META[normalizedRole] || normalizedRole === "admin") {
       return {
@@ -1915,6 +1935,15 @@
       };
     }
 
+    const passCheck = validateAccountPassword(password);
+    if (!passCheck.ok) {
+      return {
+        ok: false,
+        reason: "invalid_password",
+        message: passCheck.message
+      };
+    }
+
     let apiRes;
     try {
       apiRes = await fetch("/api/signup", {
@@ -1924,6 +1953,7 @@
         body: JSON.stringify({
           role: normalizedRole,
           username: check.value,
+          password: passCheck.value,
           captchaId: String(captchaId || "").trim(),
           captchaAnswer: String(captchaAnswer || "").trim()
         })
@@ -2191,6 +2221,7 @@
     LOGIN_GUARD_CONFIG,
     isBackendReady,
     validateUsername,
+    validateAccountPassword,
     getLoginGuardStatus,
     syncServerLoginGuard,
     attemptSignup,

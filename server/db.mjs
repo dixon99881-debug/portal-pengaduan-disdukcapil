@@ -28,6 +28,7 @@ const SCHEMA_SQL = `
     role TEXT NOT NULL,
     username TEXT NOT NULL,
     username_key TEXT NOT NULL,
+    password_hash TEXT NOT NULL DEFAULT '',
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -177,6 +178,7 @@ export function openLocalDatabase(dbPath, initialPasswords = {}) {
       db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definitionSql}`);
     }
   };
+  ensureColumn("portal_users", "password_hash", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("sessions", "user_id", "INTEGER");
   ensureColumn("sessions", "display_name", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("device_activity", "last_actor", "TEXT NOT NULL DEFAULT ''");
@@ -224,6 +226,7 @@ export function mapUserAccountRow(row) {
     role: String(row.role),
     username: String(row.username || ""),
     active: Boolean(row.active),
+    has_password: Boolean(row.password_hash),
     active_sessions: Number(row.active_sessions || 0),
     last_seen_at: String(row.last_seen_at || ""),
     created_at: String(row.created_at || ""),

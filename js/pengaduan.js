@@ -260,6 +260,7 @@
   const formAddAccount = document.getElementById("form-add-account");
   const inpAccountRole = document.getElementById("inp-account-role");
   const inpAccountUsername = document.getElementById("inp-account-username");
+  const inpAccountPassword = document.getElementById("inp-account-password");
   const btnAddAccount = document.getElementById("btn-add-account");
   const searchAccountsInput = document.getElementById("search-accounts");
   const filterAccountRoleSelect = document.getElementById("filter-account-role");
@@ -276,6 +277,7 @@
   const inpEditAccountUsername = document.getElementById("inp-edit-account-username");
   const inpEditAccountRole = document.getElementById("inp-edit-account-role");
   const inpEditAccountActive = document.getElementById("inp-edit-account-active");
+  const inpEditAccountPassword = document.getElementById("inp-edit-account-password");
   const editAccountDivisionWarning = document.getElementById("edit-account-division-warning");
   const editAccountError = document.getElementById("edit-account-error");
   const btnEditAccountForceLogout = document.getElementById("btn-edit-account-force-logout");
@@ -4668,6 +4670,7 @@
     if (inpEditAccountUsername) inpEditAccountUsername.value = acc.username || "";
     if (inpEditAccountRole) inpEditAccountRole.value = acc.role || "petugas";
     if (inpEditAccountActive) inpEditAccountActive.value = acc.active ? "true" : "false";
+    if (inpEditAccountPassword) inpEditAccountPassword.value = "";
     setEditAccountError("");
     renderEditAccountContext(acc);
     syncEditAccountDivisionWarning();
@@ -4684,6 +4687,7 @@
     if (!modalEditAccount) return;
     modalEditAccount.hidden = true;
     if (editAccountId) editAccountId.value = "";
+    if (inpEditAccountPassword) inpEditAccountPassword.value = "";
     setEditAccountError("");
     syncBodyScrollLock();
   }
@@ -4717,10 +4721,22 @@
     }
 
     const nextActive = inpEditAccountActive ? inpEditAccountActive.value === "true" : existing.active;
+    const rawNewPassword = inpEditAccountPassword ? inpEditAccountPassword.value : "";
+    const hasNewPassword = rawNewPassword.length > 0;
+    if (hasNewPassword && Data.validateAccountPassword) {
+      const passCheck = Data.validateAccountPassword(rawNewPassword);
+      if (!passCheck.ok) {
+        setEditAccountError(passCheck.message);
+        if (inpEditAccountPassword) inpEditAccountPassword.focus();
+        return;
+      }
+    }
+
     const noChanges =
       check.value === existing.username &&
       nextRole === existing.role &&
-      nextActive === existing.active;
+      nextActive === existing.active &&
+      !hasNewPassword;
 
     if (noChanges) {
       closeModalEditAccount();
@@ -4737,11 +4753,15 @@
     }
 
     try {
-      const result = await Data.updateAccountRemote(accId, {
+      const updatePayload = {
         username: check.value,
         role: nextRole,
         active: nextActive
-      });
+      };
+      if (hasNewPassword) {
+        updatePayload.password = rawNewPassword;
+      }
+      const result = await Data.updateAccountRemote(accId, updatePayload);
       const updated = result && result.account ? result.account : null;
       const idx = personnelAccounts.findIndex((a) => a.id === accId);
       if (idx !== -1 && updated) {
@@ -4758,6 +4778,9 @@
       const parts = [];
       if (result.roleChanged) {
         parts.push(`dipindahkan ke ${roleLabel}`);
+      }
+      if (result.passwordChanged) {
+        parts.push("kata sandi diperbarui");
       }
       if (nextActive !== existing.active) {
         parts.push(nextActive ? "diaktifkan" : "dinonaktifkan");
@@ -6400,6 +6423,12 @@
     });
   }
 
+  if (inpEditAccountPassword) {
+    inpEditAccountPassword.addEventListener("input", () => {
+      setEditAccountError("");
+    });
+  }
+
   if (btnEditAccountForceLogout) {
     btnEditAccountForceLogout.addEventListener("click", handleForceLogoutAccount);
   }
@@ -6414,6 +6443,7 @@
       if (currentRole !== "admin" || isAddingAccount) return;
       const roleVal = inpAccountRole ? inpAccountRole.value : "petugas";
       const nameVal = inpAccountUsername ? inpAccountUsername.value.trim() : "";
+      const passVal = inpAccountPassword ? inpAccountPassword.value : "";
 
       if (Data.validateUsername) {
         const check = Data.validateUsername(nameVal);
@@ -6424,14 +6454,28 @@
         }
       }
 
+      if (Data.validateAccountPassword) {
+        const passCheck = Data.validateAccountPassword(passVal);
+        if (!passCheck.ok) {
+          showToast(passCheck.message, "error");
+          if (inpAccountPassword) inpAccountPassword.focus();
+          return;
+        }
+      }
+
       isAddingAccount = true;
       if (btnAddAccount) btnAddAccount.disabled = true;
       try {
-        const created = await Data.createAccountRemote({ role: roleVal, username: nameVal });
+        const created = await Data.createAccountRemote({
+          role: roleVal,
+          username: nameVal,
+          password: passVal
+        });
         if (created) {
           personnelAccounts.unshift(created);
         }
         if (inpAccountUsername) inpAccountUsername.value = "";
+        if (inpAccountPassword) inpAccountPassword.value = "";
         renderSidebarAndTopbar();
         renderUsersPage();
         loadAccountStatus({ silent: true });

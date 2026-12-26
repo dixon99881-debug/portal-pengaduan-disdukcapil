@@ -22,6 +22,7 @@ import {
   createRateLimiter,
   createSessionToken,
   getClientIp,
+  hashPassword,
   hashSessionToken,
   isSameOriginRequest,
   isSecureRequest,
@@ -146,6 +147,27 @@ function validateAccountUsername(raw) {
     username: cleaned,
     usernameKey: cleaned.toLowerCase()
   };
+}
+
+const MIN_ACCOUNT_PASSWORD_LENGTH = 4;
+
+function validateAccountPassword(value) {
+  if (typeof value !== "string" || value.length === 0 || value.trim().length === 0) {
+    return { ok: false, message: "Kata sandi wajib diisi." };
+  }
+  if (value.length < MIN_ACCOUNT_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      message: `Kata sandi minimal ${MIN_ACCOUNT_PASSWORD_LENGTH} karakter.`
+    };
+  }
+  if (value.length > LOGIN_GUARD_CONFIG.maxPasswordLength) {
+    return {
+      ok: false,
+      message: `Kata sandi maksimal ${LOGIN_GUARD_CONFIG.maxPasswordLength} karakter.`
+    };
+  }
+  return { ok: true, password: value };
 }
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
@@ -711,6 +733,14 @@ export function createApiRouter({ db, config }) {
         );
       }
 
+      const passwordCheck = validateAccountPassword(body.password);
+      if (!passwordCheck.ok) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_password", message: passwordCheck.message },
+          400
+        );
+      }
+
       if (config.captchaRequired) {
         const captchaCheck = verifyLocalCaptcha(body.captchaId, body.captchaAnswer);
         if (!captchaCheck.ok) {
@@ -750,15 +780,16 @@ export function createApiRouter({ db, config }) {
       }
 
       const nowIso = new Date().toISOString();
+      const passwordHash = hashPassword(passwordCheck.password);
       const info = db
         .prepare(
-          `INSERT INTO portal_users (role, username, username_key, active, created_at, updated_at)
-           VALUES (?, ?, ?, 1, ?, ?)`
+          `INSERT INTO portal_users (role, username, username_key, password_hash, active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`
         )
-        .run(roleKey, nameCheck.username, nameCheck.usernameKey, nowIso, nowIso);
+        .run(roleKey, nameCheck.username, nameCheck.usernameKey, passwordHash, nowIso, nowIso);
 
       const created = db
-        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
+        .prepare("SELECT id, role, username, password_hash, active, created_at, updated_at FROM portal_users WHERE id = ?")
         .get(Number(info.lastInsertRowid));
 
       return jsonResponse(
@@ -838,7 +869,7 @@ export function createApiRouter({ db, config }) {
 
         userAccount = db
           .prepare(
-            "SELECT id, role, username, active FROM portal_users WHERE role = ? AND username_key = ?"
+            "SELECT id, role, username, password_hash, active FROM portal_users WHERE role = ? AND username_key = ?"
           )
           .get(roleKey, nameCheck.usernameKey);
 
@@ -897,7 +928,16 @@ export function createApiRouter({ db, config }) {
         .prepare("SELECT id, role, active, password_hash FROM portal_roles WHERE role = ?")
         .get(roleKey);
 
-      if (!roleRow || !verifyPassword(password, roleRow.password_hash)) {
+      // Admin verifies against portal_roles.password_hash; personnel accounts with personal password verify
+      // strictly against portal_users.password_hash (legacy accounts without personal hash fall back to role hash).
+      const targetPasswordHash =
+        roleKey === "admin"
+          ? roleRow?.password_hash
+          : userAccount && userAccount.password_hash
+            ? userAccount.password_hash
+            : roleRow?.password_hash;
+
+      if (!roleRow || !targetPasswordHash || !verifyPassword(password, targetPasswordHash)) {
         const nextGuard = recordServerFailedLogin(db, clientIp);
         return jsonResponse(
           {
@@ -1321,7 +1361,7 @@ export function createApiRouter({ db, config }) {
       return db
         .prepare(
           `SELECT
-            u.id, u.role, u.username, u.active, u.created_at, u.updated_at,
+            u.id, u.role, u.username, u.password_hash, u.active, u.created_at, u.updated_at,
             (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions,
             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_seen_at
            FROM portal_users u
@@ -1343,7 +1383,7 @@ export function createApiRouter({ db, config }) {
       const rows = db
         .prepare(
           `SELECT
-            u.id, u.role, u.username, u.active, u.created_at, u.updated_at,
+            u.id, u.role, u.username, u.password_hash, u.active, u.created_at, u.updated_at,
             (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions,
             (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_seen_at
            FROM portal_users u
@@ -1379,6 +1419,13 @@ export function createApiRouter({ db, config }) {
           400
         );
       }
+      const passwordCheck = validateAccountPassword(parsed.data.password);
+      if (!passwordCheck.ok) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_password", message: passwordCheck.message },
+          400
+        );
+      }
       const existing = db
         .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ?")
         .get(roleKey, nameCheck.usernameKey);
@@ -1393,12 +1440,13 @@ export function createApiRouter({ db, config }) {
         );
       }
       const nowIso = new Date().toISOString();
+      const passwordHash = hashPassword(passwordCheck.password);
       const info = db
         .prepare(
-          `INSERT INTO portal_users (role, username, username_key, active, created_at, updated_at)
-           VALUES (?, ?, ?, 1, ?, ?)`
+          `INSERT INTO portal_users (role, username, username_key, password_hash, active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`
         )
-        .run(roleKey, nameCheck.username, nameCheck.usernameKey, nowIso, nowIso);
+        .run(roleKey, nameCheck.username, nameCheck.usernameKey, passwordHash, nowIso, nowIso);
       const created = fetchUserAccountWithSessionStats(Number(info.lastInsertRowid));
       return jsonResponse({ ok: true, data: mapUserAccountRow(created) }, 201);
     }
@@ -1453,7 +1501,7 @@ export function createApiRouter({ db, config }) {
         return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
       }
       const existing = db
-        .prepare("SELECT id, role, username, username_key, active FROM portal_users WHERE id = ?")
+        .prepare("SELECT id, role, username, username_key, password_hash, active FROM portal_users WHERE id = ?")
         .get(numericId);
       if (!existing) {
         return jsonResponse({ ok: false, reason: "not_found", message: "Akun tidak ditemukan." }, 404);
@@ -1474,6 +1522,8 @@ export function createApiRouter({ db, config }) {
       let nextRole = existing.role;
       let nextUsername = existing.username;
       let nextUsernameKey = existing.username_key;
+      let nextPasswordHash = String(existing.password_hash || "");
+      let passwordChanged = false;
 
       if (parsed.data.role !== undefined) {
         const candidateRole = normalizeRoleKey(parsed.data.role);
@@ -1502,6 +1552,18 @@ export function createApiRouter({ db, config }) {
         nextUsernameKey = nameCheck.usernameKey;
       }
 
+      if (parsed.data.password !== undefined && String(parsed.data.password) !== "") {
+        const passwordCheck = validateAccountPassword(parsed.data.password);
+        if (!passwordCheck.ok) {
+          return jsonResponse(
+            { ok: false, reason: "invalid_password", message: passwordCheck.message },
+            400
+          );
+        }
+        nextPasswordHash = hashPassword(passwordCheck.password);
+        passwordChanged = true;
+      }
+
       // Check uniqueness across target (nextRole, nextUsernameKey)
       const conflict = db
         .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ? AND id != ?")
@@ -1518,13 +1580,13 @@ export function createApiRouter({ db, config }) {
       }
 
       db.prepare(
-        "UPDATE portal_users SET role = ?, username = ?, username_key = ?, active = ?, updated_at = ? WHERE id = ?"
-      ).run(nextRole, nextUsername, nextUsernameKey, nextActive ? 1 : 0, nowIso, numericId);
+        "UPDATE portal_users SET role = ?, username = ?, username_key = ?, password_hash = ?, active = ?, updated_at = ? WHERE id = ?"
+      ).run(nextRole, nextUsername, nextUsernameKey, nextPasswordHash, nextActive ? 1 : 0, nowIso, numericId);
 
       const roleChanged = nextRole !== existing.role;
       let sessionsRevoked = 0;
-      if (!nextActive || roleChanged) {
-        // Immediately revoke active sessions whenever deactivated OR moved to another division
+      if (!nextActive || roleChanged || passwordChanged) {
+        // Immediately revoke active sessions whenever deactivated, moved to another division, or password reset
         const rev = db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
         sessionsRevoked = Number(rev.changes || 0);
       } else if (nextUsername !== existing.username) {
@@ -1535,6 +1597,7 @@ export function createApiRouter({ db, config }) {
       return jsonResponse({
         ok: true,
         roleChanged,
+        passwordChanged,
         sessionsRevoked,
         data: mapUserAccountRow(updated)
       });

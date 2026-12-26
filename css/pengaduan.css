@@ -4792,7 +4792,12 @@
 }
 
 .account-create-name {
-  flex: 1 1 220px;
+  flex: 1 1 200px;
+  margin: 0;
+}
+
+.account-create-password {
+  flex: 1 1 210px;
   margin: 0;
 }
 
@@ -4904,7 +4909,8 @@
 
 @media (max-width: 720px) {
   .account-create-role,
-  .account-create-name {
+  .account-create-name,
+  .account-create-password {
     flex: 1 1 100%;
   }
 
