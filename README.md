@@ -16,6 +16,11 @@ Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk
 - **Penyimpanan Lampiran Privat (`server/storage.mjs`)**:
   - Validasi keamanan 10 lapis di browser + validasi ulang ekstensi, ukuran (maks. 5 MB), dan *magic bytes* di server.
   - File disimpan di `data/attachments/` (**di luar folder publik `dist/`**) dan hanya dapat diakses lewat endpoint terautentikasi `/api/attachments/:id`.
+- **Statistik & Analisis Pengaduan (`js/statistics.js`)**:
+  - Filter periode lengkap: **Minggu Ini** (Senin–Minggu), **Bulan Ini**, **7 Hari**, **30 Hari**, **Tahun Ini**, **Semua Waktu**, serta **Arsip Bulan (`YYYY-MM`)**.
+  - Peringkat keluhan paling sering dikeluhkan (#1–#9) lengkap dengan persentase, tren perubahan dibanding periode sebelumnya, grafik tren SVG offline, kinerja unit penangan, kepadatan jam loket, rekap alasan sanggahan, serta **Ekspor Laporan CSV** (UTF-8 BOM).
+- **Notifikasi Email Opsional (`server/mailer.mjs`)**:
+  - Default `EMAIL_ENABLED=false` untuk mode intranet offline penuh; dapat diaktifkan (`EMAIL_ENABLED=true`) menggunakan SMTP internal kantor maupun Gmail SMTP / Brevo / Resend bila komputer host terhubung internet.
 
 ---
 
