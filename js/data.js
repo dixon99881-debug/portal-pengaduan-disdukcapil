@@ -994,6 +994,7 @@
   const DEVICE_PAGE_LABELS = Object.freeze({
     login: "Halaman Masuk",
     overview: "Ringkasan",
+    statistics: "Statistik Pengaduan",
     complaints: "Daftar Pengaduan",
     create: "Buat Pengaduan",
     users: "Kelola Peran",

@@ -105,6 +105,7 @@ const ALLOWED_EVENTS = new Set(["visit", "heartbeat", "offline"]);
 const ALLOWED_PAGES = new Set([
   "login",
   "overview",
+  "statistics",
   "complaints",
   "create",
   "users",

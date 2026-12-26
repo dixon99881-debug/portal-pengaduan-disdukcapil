@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local1" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local2" />
 </head>
 <body>
   <div class="app-layout">
@@ -40,6 +40,17 @@
                 <rect x="3" y="14" width="7" height="7" rx="1" />
               </svg>
               <span>Ringkasan</span>
+            </span>
+          </button>
+
+          <button type="button" id="nav-statistics" class="nav-item" data-nav="statistics">
+            <span class="nav-item-main">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="20" x2="18" y2="10" />
+                <line x1="12" y1="20" x2="12" y2="4" />
+                <line x1="6" y1="20" x2="6" y2="14" />
+              </svg>
+              <span>Statistik</span>
             </span>
           </button>
 
@@ -231,8 +242,145 @@
                   <h2 class="panel-title">Kategori Layanan</h2>
                   <p class="panel-subtitle">Distribusi tiket Adminduk</p>
                 </div>
+                <button type="button" id="btn-overview-open-stats" class="btn-ghost-link">Statistik</button>
               </div>
+              <div id="overview-top-trends" class="overview-trend-strip" aria-label="Keluhan terbanyak minggu dan bulan ini"></div>
               <div id="overview-category-breakdown" class="category-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAGE 1B: STATISTIK & ANALISIS PENGADUAN -->
+        <section id="page-statistics" class="page-section" hidden aria-label="Statistik dan analisis pengaduan">
+          <div class="surface-card stats-toolbar-card">
+            <div class="stats-toolbar-top">
+              <div class="segmented-control" id="stats-period-control" role="group" aria-label="Pilih periode statistik">
+                <button type="button" class="seg-btn" data-stats-period="week" aria-pressed="false">Minggu Ini</button>
+                <button type="button" class="seg-btn is-active" data-stats-period="month" aria-pressed="true">Bulan Ini</button>
+                <button type="button" class="seg-btn" data-stats-period="7d" aria-pressed="false">7 Hari</button>
+                <button type="button" class="seg-btn" data-stats-period="30d" aria-pressed="false">30 Hari</button>
+                <button type="button" class="seg-btn" data-stats-period="year" aria-pressed="false">Tahun Ini</button>
+                <button type="button" class="seg-btn" data-stats-period="all" aria-pressed="false">Semua</button>
+              </div>
+
+              <div class="stats-toolbar-right">
+                <label class="stats-month-picker-wrap" for="stats-month-picker">
+                  <span class="stats-month-label">Arsip Bulan</span>
+                  <input type="month" id="stats-month-picker" class="stats-month-input" aria-label="Pilih bulan laporan tertentu" />
+                </label>
+                <button type="button" id="btn-export-stats-csv" class="btn-secondary btn-sm">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span>Ekspor CSV</span>
+                </button>
+              </div>
+            </div>
+            <div class="stats-toolbar-meta">
+              <span id="stats-period-range" class="stats-period-range"></span>
+              <span id="stats-period-compare" class="stats-period-compare"></span>
+            </div>
+          </div>
+
+          <div class="stats-kpi-grid" aria-label="Ringkasan statistik periode">
+            <div class="surface-card stats-kpi-card">
+              <div class="stats-kpi-head">
+                <span class="kpi-label">Total Pengaduan</span>
+                <span id="stats-kpi-total-delta" class="stats-delta-badge"></span>
+              </div>
+              <div id="stats-kpi-total" class="stats-kpi-value">0</div>
+              <div id="stats-kpi-total-sub" class="stats-kpi-sub">0 pelapor unik</div>
+            </div>
+
+            <div class="surface-card stats-kpi-card is-highlight">
+              <div class="stats-kpi-head">
+                <span class="kpi-label">Keluhan Paling Sering</span>
+                <span id="stats-kpi-top-share" class="stats-delta-badge is-info"></span>
+              </div>
+              <div id="stats-kpi-top-name" class="stats-kpi-title">Belum ada data</div>
+              <div id="stats-kpi-top-sub" class="stats-kpi-sub">Belum ada keluhan pada periode ini</div>
+            </div>
+
+            <div class="surface-card stats-kpi-card">
+              <div class="stats-kpi-head">
+                <span class="kpi-label">Tingkat Penyelesaian</span>
+                <span id="stats-kpi-rate-delta" class="stats-delta-badge"></span>
+              </div>
+              <div id="stats-kpi-rate" class="stats-kpi-value">0%</div>
+              <div id="stats-kpi-rate-sub" class="stats-kpi-sub">0 selesai · 0 proses · 0 disanggah</div>
+            </div>
+
+            <div class="surface-card stats-kpi-card">
+              <div class="stats-kpi-head">
+                <span class="kpi-label">Rata-rata Penyelesaian</span>
+                <span id="stats-kpi-escalation-badge" class="stats-delta-badge"></span>
+              </div>
+              <div id="stats-kpi-avg-time" class="stats-kpi-value">-</div>
+              <div id="stats-kpi-avg-time-sub" class="stats-kpi-sub">Berdasarkan tiket berstatus Selesai</div>
+            </div>
+          </div>
+
+          <div class="surface-card list-panel">
+            <div class="panel-header panel-header-flush">
+              <div class="panel-title-group">
+                <h2 id="stats-trend-title" class="panel-title">Tren Jumlah Pengaduan</h2>
+                <p id="stats-trend-subtitle" class="panel-subtitle"></p>
+              </div>
+              <div class="stats-chart-legend" aria-label="Keterangan grafik">
+                <span class="stats-legend-item"><span class="stats-legend-dot is-done"></span>Selesai</span>
+                <span class="stats-legend-item"><span class="stats-legend-dot is-active"></span>Aktif (Proses / Disanggah)</span>
+              </div>
+            </div>
+            <div id="stats-trend-chart" class="stats-trend-chart"></div>
+          </div>
+
+          <div class="surface-card table-panel">
+            <div class="panel-header panel-header-flush">
+              <div class="panel-title-group">
+                <h2 class="panel-title">Peringkat Keluhan Paling Sering Dikeluhkan</h2>
+                <p id="stats-category-subtitle" class="panel-subtitle">Diurutkan dari jumlah pengaduan terbanyak pada periode terpilih. Klik kategori untuk melihat daftar tiketnya.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table data-table--stats-categories">
+                <thead>
+                  <tr>
+                    <th class="col-rank">#</th>
+                    <th>Kategori Keluhan &amp; Bidang</th>
+                    <th class="col-bar">Proporsi</th>
+                    <th class="cell-right">Jumlah</th>
+                    <th class="cell-right">Porsi</th>
+                    <th class="cell-right">Tren</th>
+                    <th class="cell-right">Status (P / Sgg / Sls)</th>
+                    <th class="cell-right">Tuntas</th>
+                  </tr>
+                </thead>
+                <tbody id="stats-category-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="stats-two-col">
+            <div class="surface-card list-panel">
+              <div class="panel-header panel-header-flush">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Beban &amp; Kinerja Unit Penangan</h2>
+                  <p class="panel-subtitle">Distribusi penanganan berdasarkan posisi unit pada periode terpilih</p>
+                </div>
+              </div>
+              <div id="stats-unit-list" class="stats-unit-list"></div>
+            </div>
+
+            <div class="surface-card list-panel">
+              <div class="panel-header panel-header-flush">
+                <div class="panel-title-group">
+                  <h2 class="panel-title">Kelompok Bidang &amp; Waktu Melapor</h2>
+                  <p class="panel-subtitle">Rekap bidang layanan Adminduk serta kepadatan jam pelayanan loket</p>
+                </div>
+              </div>
+              <div id="stats-group-and-hours" class="stats-insight-body"></div>
             </div>
           </div>
         </section>
@@ -1344,9 +1492,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local1" defer></script>
-  <script src="js/data.js?v=local1" defer></script>
-  <script src="js/attachments.js?v=local1" defer></script>
-  <script src="js/pengaduan.js?v=local1" defer></script>
+  <script src="js/device-tracker.js?v=local2" defer></script>
+  <script src="js/data.js?v=local2" defer></script>
+  <script src="js/attachments.js?v=local2" defer></script>
+  <script src="js/statistics.js?v=local2" defer></script>
+  <script src="js/pengaduan.js?v=local2" defer></script>
 </body>
 </html>

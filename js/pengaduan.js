@@ -47,6 +47,9 @@
   const initialRole = Data.normalizeRoleKey ? Data.normalizeRoleKey(session.role) : session.role;
   const currentRole = Data.ROLE_META[initialRole] ? initialRole : "petugas";
   let currentPage = "overview";
+  let statsPeriod = "month"; // 'week' | 'month' | '7d' | '30d' | 'year' | 'all' | 'custom_month'
+  let statsCustomMonth = "";
+  let latestStatsResult = null;
   let complaintScope = "assigned"; // 'assigned' | 'all' (used by Pejabat)
   let complaintStatusFilter = "all"; // 'all' | 'unread' | 'Proses' | 'Disanggah' | 'Selesai' | 'escalated'
   let complaintCategoryFilter = "all";
@@ -78,6 +81,7 @@
   const btnSidebarClose = document.getElementById("btn-sidebar-close");
 
   const navOverview = document.getElementById("nav-overview");
+  const navStatistics = document.getElementById("nav-statistics");
   const navComplaints = document.getElementById("nav-complaints");
   const navComplaintsLabel = document.getElementById("nav-complaints-label");
   const navBadgeComplaints = document.getElementById("nav-badge-complaints");
@@ -104,6 +108,7 @@
 
   // Pages
   const pageOverview = document.getElementById("page-overview");
+  const pageStatistics = document.getElementById("page-statistics");
   const pageComplaints = document.getElementById("page-complaints");
   const pageCreate = document.getElementById("page-create");
   const pageUsers = document.getElementById("page-users");
@@ -125,7 +130,35 @@
   const recentListSubtitle = document.getElementById("recent-list-subtitle");
   const recentComplaintsList = document.getElementById("recent-complaints-list");
   const btnSeeAllComplaints = document.getElementById("btn-see-all-complaints");
+  const btnOverviewOpenStats = document.getElementById("btn-overview-open-stats");
+  const overviewTopTrends = document.getElementById("overview-top-trends");
   const overviewCategoryBreakdown = document.getElementById("overview-category-breakdown");
+
+  // Statistics Page DOM
+  const statsPeriodControl = document.getElementById("stats-period-control");
+  const statsMonthPicker = document.getElementById("stats-month-picker");
+  const btnExportStatsCsv = document.getElementById("btn-export-stats-csv");
+  const statsPeriodRange = document.getElementById("stats-period-range");
+  const statsPeriodCompare = document.getElementById("stats-period-compare");
+  const statsKpiTotal = document.getElementById("stats-kpi-total");
+  const statsKpiTotalDelta = document.getElementById("stats-kpi-total-delta");
+  const statsKpiTotalSub = document.getElementById("stats-kpi-total-sub");
+  const statsKpiTopName = document.getElementById("stats-kpi-top-name");
+  const statsKpiTopShare = document.getElementById("stats-kpi-top-share");
+  const statsKpiTopSub = document.getElementById("stats-kpi-top-sub");
+  const statsKpiRate = document.getElementById("stats-kpi-rate");
+  const statsKpiRateDelta = document.getElementById("stats-kpi-rate-delta");
+  const statsKpiRateSub = document.getElementById("stats-kpi-rate-sub");
+  const statsKpiAvgTime = document.getElementById("stats-kpi-avg-time");
+  const statsKpiEscalationBadge = document.getElementById("stats-kpi-escalation-badge");
+  const statsKpiAvgTimeSub = document.getElementById("stats-kpi-avg-time-sub");
+  const statsTrendTitle = document.getElementById("stats-trend-title");
+  const statsTrendSubtitle = document.getElementById("stats-trend-subtitle");
+  const statsTrendChart = document.getElementById("stats-trend-chart");
+  const statsCategorySubtitle = document.getElementById("stats-category-subtitle");
+  const statsCategoryTbody = document.getElementById("stats-category-tbody");
+  const statsUnitList = document.getElementById("stats-unit-list");
+  const statsGroupAndHours = document.getElementById("stats-group-and-hours");
 
   // Complaints Page DOM
   const scopeControl = document.getElementById("scope-control");
@@ -1396,6 +1429,7 @@
     // Active nav highlight
     [
       [navOverview, currentPage === "overview"],
+      [navStatistics, currentPage === "statistics"],
       [navComplaints, currentPage === "complaints" && !isUnreadViewActive],
       [navCreate, currentPage === "create"],
       [navUsers, currentPage === "users"],
@@ -1419,6 +1453,10 @@
       overview: {
         title: "Ringkasan",
         subtitle: meta.subtext
+      },
+      statistics: {
+        title: "Statistik Pengaduan",
+        subtitle: "Analisis keluhan paling sering, tren mingguan dan bulanan, serta kinerja unit penangan"
       },
       complaints: isUnreadViewActive
         ? {
@@ -1481,6 +1519,7 @@
 
     // Show active page section
     pageOverview.hidden = currentPage !== "overview";
+    if (pageStatistics) pageStatistics.hidden = currentPage !== "statistics";
     pageComplaints.hidden = currentPage !== "complaints";
     pageCreate.hidden = currentPage !== "create";
     pageUsers.hidden = currentPage !== "users";
@@ -1568,6 +1607,55 @@
         .join("");
     }
 
+    // Render Compact Top-Trends Strip (Minggu Ini & Bulan Ini) on Overview
+    if (overviewTopTrends && window.PortalStatistics && Array.isArray(Data.TICKET_CATEGORIES)) {
+      const weekStats = window.PortalStatistics.computeStatistics(
+        complaints,
+        Data.TICKET_CATEGORIES,
+        { periodKey: "week" }
+      );
+      const monthStats = window.PortalStatistics.computeStatistics(
+        complaints,
+        Data.TICKET_CATEGORIES,
+        { periodKey: "month" }
+      );
+
+      const renderTopCard = (periodKey, caption, statsObj) => {
+        if (!statsObj || statsObj.total === 0 || statsObj.topCategories.length === 0) {
+          return `
+            <button type="button" class="overview-trend-item" data-open-stats-period="${periodKey}">
+              <span class="overview-trend-period">${caption}</span>
+              <span class="overview-trend-label">Belum ada keluhan</span>
+              <span class="overview-trend-meta">0 pengaduan tercatat</span>
+            </button>
+          `;
+        }
+        const topNames =
+          statsObj.topCategories.length === 1
+            ? statsObj.topCategories[0].shortLabel
+            : `${statsObj.topCategories[0].shortLabel} (+${statsObj.topCategories.length - 1} seri)`;
+        const shareStr = window.PortalStatistics.formatPercent(
+          statsObj.maxCategoryCount,
+          statsObj.total
+        );
+        const metaLine =
+          statsObj.topCategories.length === 1
+            ? `${statsObj.maxCategoryCount} dari ${statsObj.total} tiket (${shareStr})`
+            : `Masing-masing ${statsObj.maxCategoryCount} tiket dari ${statsObj.total}`;
+        return `
+          <button type="button" class="overview-trend-item" data-open-stats-period="${periodKey}">
+            <span class="overview-trend-period">${caption}</span>
+            <span class="overview-trend-label" title="${Data.escapeHtml(topNames)}">${Data.escapeHtml(topNames)}</span>
+            <span class="overview-trend-meta">${Data.escapeHtml(metaLine)}</span>
+          </button>
+        `;
+      };
+
+      overviewTopTrends.innerHTML =
+        renderTopCard("week", "Terbanyak Minggu Ini", weekStats) +
+        renderTopCard("month", "Terbanyak Bulan Ini", monthStats);
+    }
+
     // Render Compact Category Breakdown List
     if (overviewCategoryBreakdown && Array.isArray(Data.TICKET_CATEGORIES)) {
       overviewCategoryBreakdown.innerHTML = Data.TICKET_CATEGORIES.map((cat) => {
@@ -1593,6 +1681,320 @@
         `;
       }).join("");
     }
+  }
+
+  // ==========================================================================
+  // Page 1B: Statistics & Complaint Analytics
+  // ==========================================================================
+  function applyDeltaBadge(el, text, variant) {
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "stats-delta-badge";
+    if (variant) {
+      el.classList.add(`is-${variant}`);
+    }
+  }
+
+  function renderStatisticsPage() {
+    if (!window.PortalStatistics || !Array.isArray(Data.TICKET_CATEGORIES)) return;
+
+    const Stats = window.PortalStatistics;
+    if (statsMonthPicker && !statsMonthPicker.value) {
+      statsMonthPicker.value = Stats.toMonthKey(new Date());
+    }
+
+    const stats = Stats.computeStatistics(complaints, Data.TICKET_CATEGORIES, {
+      periodKey: statsPeriod,
+      monthValue: statsCustomMonth
+    });
+    latestStatsResult = stats;
+
+    // Sync active period buttons
+    if (statsPeriodControl) {
+      statsPeriodControl.querySelectorAll("[data-stats-period]").forEach((btn) => {
+        const active = btn.dataset.statsPeriod === statsPeriod;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+
+    if (statsPeriodRange) {
+      statsPeriodRange.textContent = `Periode: ${stats.bounds.label} (${stats.bounds.rangeLabel})`;
+    }
+    if (statsPeriodCompare) {
+      statsPeriodCompare.textContent = stats.bounds.compareLabel;
+    }
+
+    // KPI 1: Total Pengaduan
+    if (statsKpiTotal) statsKpiTotal.textContent = String(stats.total);
+    applyDeltaBadge(
+      statsKpiTotalDelta,
+      stats.totalDelta.text,
+      stats.totalDelta.variant === "neutral" ? "" : stats.totalDelta.variant
+    );
+    if (statsKpiTotalSub) {
+      const avgText = stats.series.avgPerBucket.toFixed(1).replace(".", ",");
+      statsKpiTotalSub.textContent = `${stats.uniqueNiks} pelapor unik (NIK) · rata-rata ${avgText} tiket/${stats.series.bucketUnitLabel}`;
+    }
+
+    // KPI 2: Keluhan Paling Sering
+    if (stats.topCategories.length === 0) {
+      if (statsKpiTopName) statsKpiTopName.textContent = "Belum ada data";
+      applyDeltaBadge(statsKpiTopShare, "", "");
+      if (statsKpiTopSub) {
+        statsKpiTopSub.textContent = "Belum ada keluhan masuk pada periode ini";
+      }
+    } else if (stats.topCategories.length === 1) {
+      const top = stats.topCategories[0];
+      if (statsKpiTopName) statsKpiTopName.textContent = top.shortLabel;
+      applyDeltaBadge(statsKpiTopShare, top.shareLabel, "info");
+      if (statsKpiTopSub) {
+        statsKpiTopSub.textContent = `${top.count} dari ${stats.total} tiket · ${top.group}`;
+      }
+    } else {
+      const names = stats.topCategories.slice(0, 2).map((c) => c.shortLabel).join(", ");
+      const extra =
+        stats.topCategories.length > 2 ? ` (+${stats.topCategories.length - 2} lainnya)` : "";
+      if (statsKpiTopName) statsKpiTopName.textContent = `${names}${extra}`;
+      applyDeltaBadge(statsKpiTopShare, `${stats.topCategories.length} seri`, "info");
+      if (statsKpiTopSub) {
+        statsKpiTopSub.textContent = `Posisi teratas seri · masing-masing ${stats.maxCategoryCount} tiket (${Stats.formatPercent(stats.maxCategoryCount, stats.total)})`;
+      }
+    }
+
+    // KPI 3: Tingkat Penyelesaian
+    if (statsKpiRate) statsKpiRate.textContent = stats.completionRateLabel;
+    if (stats.rateDeltaPoints !== null && Number.isFinite(stats.rateDeltaPoints)) {
+      const roundedPts = Math.round(stats.rateDeltaPoints);
+      if (roundedPts > 0) {
+        applyDeltaBadge(statsKpiRateDelta, `+${roundedPts} poin`, "positive");
+      } else if (roundedPts < 0) {
+        applyDeltaBadge(statsKpiRateDelta, `${roundedPts} poin`, "up");
+      } else {
+        applyDeltaBadge(statsKpiRateDelta, "Tetap", "");
+      }
+    } else {
+      applyDeltaBadge(statsKpiRateDelta, "", "");
+    }
+    if (statsKpiRateSub) {
+      statsKpiRateSub.textContent = `${stats.doneCount} selesai · ${stats.processCount} proses · ${stats.disputedCount} disanggah`;
+    }
+
+    // KPI 4: Rata-rata Waktu Penyelesaian & Eskalasi
+    if (statsKpiAvgTime) statsKpiAvgTime.textContent = stats.avgResolutionLabel;
+    applyDeltaBadge(
+      statsKpiEscalationBadge,
+      stats.total > 0 ? `Eskalasi ${stats.escalationRateLabel}` : "",
+      stats.escalatedCount > 0 ? "warn" : ""
+    );
+    if (statsKpiAvgTimeSub) {
+      if (stats.resolvedWithDurationCount > 0) {
+        statsKpiAvgTimeSub.textContent = `Tercepat ${stats.minResolutionLabel} · Terlama ${stats.maxResolutionLabel} (${stats.resolvedWithDurationCount} tiket selesai)`;
+      } else {
+        statsKpiAvgTimeSub.textContent = `Belum ada tiket selesai terukur · ${stats.escalatedCount} dieskalasi`;
+      }
+    }
+
+    // Trend SVG Chart
+    if (statsTrendTitle) {
+      const modeTitle =
+        stats.bounds.granularity === "week_day"
+          ? "Tren Harian (Senin – Minggu)"
+          : stats.bounds.granularity === "day"
+            ? `Tren Harian — ${stats.bounds.label}`
+            : `Tren Bulanan — ${stats.bounds.label}`;
+      statsTrendTitle.textContent = modeTitle;
+    }
+    if (statsTrendSubtitle) {
+      statsTrendSubtitle.textContent = `Distribusi volume pengaduan per ${stats.series.bucketUnitLabel} (${stats.bounds.rangeLabel})`;
+    }
+    if (statsTrendChart) {
+      statsTrendChart.innerHTML = Stats.renderTrendSvg(stats);
+    }
+
+    // Category Ranking Table
+    if (statsCategorySubtitle) {
+      const nonZeroCats = stats.categoryStats.filter((c) => c.count > 0).length;
+      statsCategorySubtitle.textContent =
+        stats.total > 0
+          ? `${nonZeroCats} dari ${stats.categoryStats.length} kategori menerima laporan pada ${stats.bounds.label}. Klik baris kategori untuk menyaring daftar tiket.`
+          : `Belum ada pengaduan pada periode ${stats.bounds.label}.`;
+    }
+
+    if (statsCategoryTbody) {
+      const maxBarBase = Math.max(1, stats.maxCategoryCount);
+      statsCategoryTbody.innerHTML = stats.categoryStats
+        .map((cat, idx) => {
+          const rank = idx + 1;
+          const isTop1 = cat.count > 0 && cat.count === stats.maxCategoryCount;
+          const isTop2 = !isTop1 && cat.count > 0 && rank <= 3;
+          const rankClass = isTop1 ? "is-top-1" : isTop2 ? "is-top-2" : "";
+          const doneWidth = cat.count > 0 ? (cat.done / maxBarBase) * 100 : 0;
+          const activeWidth = cat.count > 0 ? (cat.active / maxBarBase) * 100 : 0;
+          const deltaClass =
+            cat.delta.variant === "up"
+              ? "is-up"
+              : cat.delta.variant === "down"
+                ? "is-down"
+                : "";
+          const deltaHtml = stats.hasCompare
+            ? `<span class="stats-delta-badge ${deltaClass}">${Data.escapeHtml(cat.delta.text || "Tetap")}</span>`
+            : `<span class="cell-secondary">-</span>`;
+
+          return `
+            <tr class="is-clickable ${cat.count === 0 ? "stats-row-muted" : ""}" data-stats-category="${Data.escapeHtml(cat.key)}">
+              <td class="col-rank"><span class="stats-rank-pill ${rankClass}">#${rank}</span></td>
+              <td>
+                <div class="cell-primary">${Data.escapeHtml(cat.label)}</div>
+                <div class="cell-secondary">${Data.escapeHtml(cat.group)}</div>
+              </td>
+              <td class="col-bar">
+                <div class="stats-bar-track" title="${Data.escapeHtml(`${cat.done} selesai, ${cat.active} aktif`)}">
+                  <div class="stats-bar-fill-done" style="width:${doneWidth.toFixed(1)}%"></div>
+                  <div class="stats-bar-fill-active" style="width:${activeWidth.toFixed(1)}%"></div>
+                </div>
+              </td>
+              <td class="cell-right"><strong class="cell-primary">${cat.count}</strong></td>
+              <td class="cell-right"><span class="cell-secondary">${Data.escapeHtml(cat.shareLabel)}</span></td>
+              <td class="cell-right">${deltaHtml}</td>
+              <td class="cell-right">
+                <span class="stats-status-trio" title="Proses / Disanggah / Selesai">
+                  <span class="trio-p">${cat.process}</span> / <span class="trio-sgg">${cat.disputed}</span> / <span class="trio-sls">${cat.done}</span>
+                </span>
+              </td>
+              <td class="cell-right"><span class="cell-primary">${Data.escapeHtml(cat.completionLabel)}</span></td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // Unit Handler Performance Panel
+    if (statsUnitList) {
+      const maxUnitBase = Math.max(1, ...stats.unitStats.map((u) => u.count));
+      statsUnitList.innerHTML = stats.unitStats
+        .map((u) => {
+          const donePct = u.count > 0 ? (u.done / maxUnitBase) * 100 : 0;
+          const activePct = u.count > 0 ? (u.active / maxUnitBase) * 100 : 0;
+          return `
+            <div class="stats-unit-row">
+              <div class="stats-unit-head">
+                <div>
+                  <div class="stats-unit-name">${Data.escapeHtml(u.title)}</div>
+                  <div class="cell-secondary">${Data.escapeHtml(u.desc)}</div>
+                </div>
+                <span class="stats-unit-total">${u.count} tiket (${Data.escapeHtml(u.shareLabel)})</span>
+              </div>
+              <div class="stats-bar-track">
+                <div class="stats-bar-fill-done" style="width:${donePct.toFixed(1)}%"></div>
+                <div class="stats-bar-fill-active" style="width:${activePct.toFixed(1)}%"></div>
+              </div>
+              <div class="stats-unit-metrics">
+                <span>Selesai: <strong>${u.done} (${Data.escapeHtml(u.completionLabel)})</strong></span>
+                <span>Proses: <strong>${u.process}</strong></span>
+                <span>Disanggah: <strong>${u.disputed}</strong></span>
+                <span>Belum dibuka: <strong>${u.unopened}</strong></span>
+                <span>Rata-rata selesai: <strong>${Data.escapeHtml(u.avgResolutionLabel)}</strong></span>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    // Service Groups + Peak Hours + Sanggahan Reasons Panel
+    if (statsGroupAndHours) {
+      const maxGroupBase = Math.max(1, ...stats.groupStats.map((g) => g.count));
+      const groupsHtml = stats.groupStats
+        .map((g) => {
+          const doneW = g.count > 0 ? (g.done / maxGroupBase) * 100 : 0;
+          const activeW = g.count > 0 ? (g.active / maxGroupBase) * 100 : 0;
+          return `
+            <div class="stats-group-item">
+              <div class="stats-group-head">
+                <span class="stats-group-name">${Data.escapeHtml(g.group)}</span>
+                <span class="stats-group-val">${g.count} tiket (${Data.escapeHtml(g.shareLabel)})</span>
+              </div>
+              <div class="stats-bar-track">
+                <div class="stats-bar-fill-done" style="width:${doneW.toFixed(1)}%"></div>
+                <div class="stats-bar-fill-active" style="width:${activeW.toFixed(1)}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      const slotsHtml = stats.slotCounts
+        .map(
+          (slot) => `
+            <div class="stats-slot-card ${slot.isPeak ? "is-peak" : ""}">
+              <span class="stats-slot-label">${Data.escapeHtml(slot.label)}</span>
+              <span class="stats-slot-hours">${Data.escapeHtml(slot.hours)}</span>
+              <span class="stats-slot-count">${slot.count} tiket <span class="cell-secondary">(${Data.escapeHtml(slot.shareLabel)})</span></span>
+            </div>
+          `
+        )
+        .join("");
+
+      const sanggahSectionHtml =
+        stats.sanggahReasons.length > 0
+          ? `
+            <div>
+              <div class="stats-sub-heading">Alasan Sanggahan Terbanyak (${stats.sanggahTotalCount} tiket disanggah)</div>
+              <div class="stats-sanggah-list">
+                ${stats.sanggahReasons
+                  .map(
+                    (item) => `
+                      <div class="stats-sanggah-row">
+                        <span>${Data.escapeHtml(item.reason)}</span>
+                        <strong>${item.count}×</strong>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+          `
+          : "";
+
+      statsGroupAndHours.innerHTML = `
+        <div>
+          <div class="stats-sub-heading">Rekap Bidang Layanan Adminduk</div>
+          <div class="stats-group-list">${groupsHtml}</div>
+        </div>
+        <div>
+          <div class="stats-sub-heading">Distribusi Waktu Melapor (Kepadatan Loket)</div>
+          <div class="stats-slot-grid">${slotsHtml}</div>
+        </div>
+        ${sanggahSectionHtml}
+      `;
+    }
+  }
+
+  function exportCurrentStatisticsCsv() {
+    if (!window.PortalStatistics) return;
+    const stats =
+      latestStatsResult ||
+      window.PortalStatistics.computeStatistics(complaints, Data.TICKET_CATEGORIES, {
+        periodKey: statsPeriod,
+        monthValue: statsCustomMonth
+      });
+    const csvContent = window.PortalStatistics.buildStatisticsCsv(stats);
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    const periodSlug =
+      stats.bounds.periodKey === "custom_month" && stats.bounds.monthValue
+        ? stats.bounds.monthValue
+        : stats.bounds.periodKey;
+    link.href = url;
+    link.download = `statistik-pengaduan-disdukcapil-${periodSlug}-${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast(`Laporan statistik (${stats.bounds.label}) berhasil diekspor ke CSV.`, "success");
   }
 
   // ==========================================================================
@@ -1907,6 +2309,8 @@
     renderSidebarAndTopbar();
     if (currentPage === "overview") {
       renderOverview();
+    } else if (currentPage === "statistics") {
+      renderStatisticsPage();
     } else if (currentPage === "complaints") {
       renderComplaintsPage();
     } else if (currentPage === "users") {
@@ -5088,6 +5492,57 @@
     btnSeeAllComplaints.addEventListener("click", () => {
       complaintStatusFilter = "all";
       complaintCategoryFilter = "all";
+      navigateTo("complaints");
+    });
+  }
+
+  if (btnOverviewOpenStats) {
+    btnOverviewOpenStats.addEventListener("click", () => {
+      navigateTo("statistics");
+    });
+  }
+
+  if (overviewTopTrends) {
+    overviewTopTrends.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-open-stats-period]");
+      if (!btn) return;
+      statsPeriod = btn.dataset.openStatsPeriod || "month";
+      navigateTo("statistics");
+    });
+  }
+
+  if (statsPeriodControl) {
+    statsPeriodControl.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-stats-period]");
+      if (!btn) return;
+      statsPeriod = btn.dataset.statsPeriod || "month";
+      renderStatisticsPage();
+    });
+  }
+
+  if (statsMonthPicker) {
+    statsMonthPicker.addEventListener("change", () => {
+      const val = String(statsMonthPicker.value || "").trim();
+      if (/^\d{4}-\d{2}$/.test(val)) {
+        statsCustomMonth = val;
+        statsPeriod = "custom_month";
+        renderStatisticsPage();
+      }
+    });
+  }
+
+  if (btnExportStatsCsv) {
+    btnExportStatsCsv.addEventListener("click", exportCurrentStatisticsCsv);
+  }
+
+  if (statsCategoryTbody) {
+    statsCategoryTbody.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-stats-category]");
+      if (!row) return;
+      const catKey = row.dataset.statsCategory || "all";
+      complaintScope = "all";
+      complaintStatusFilter = "all";
+      complaintCategoryFilter = catKey;
       navigateTo("complaints");
     });
   }
