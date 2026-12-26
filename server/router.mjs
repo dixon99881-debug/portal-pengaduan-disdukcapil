@@ -575,6 +575,7 @@ export function createApiRouter({ db, config }) {
 
     return {
       ok: true,
+      rawToken,
       tokenHash,
       role: roleKey,
       accountId,
@@ -582,6 +583,7 @@ export function createApiRouter({ db, config }) {
       displayName: effectiveName,
       remember: Boolean(sessionRow.remember),
       createdAt: sessionRow.created_at,
+      expiresAt: sessionRow.expires_at,
       userId: accountId ? `user_${accountId}` : `local_${roleKey}`,
       badge: ROLE_META[roleKey].badge
     };
@@ -1033,20 +1035,43 @@ export function createApiRouter({ db, config }) {
             : {};
         return jsonResponse({ ok: false, reason: auth.reason, session: null }, 200, extra);
       }
-      return jsonResponse({
-        ok: true,
-        reason: "ok",
-        session: {
-          role: auth.role,
-          name: auth.displayName,
-          username: auth.username,
-          roleLabel: auth.badge,
-          accountId: auth.accountId,
-          userId: auth.userId,
-          loggedInAt: formatDateTime(new Date(auth.createdAt || Date.now())),
-          remember: auth.remember
+      const extraHeaders = {};
+      // Sliding renewal for "Tetap masuk di perangkat ini": if >24h has elapsed since login/renewal,
+      // silently extend server expires_at and refresh persistent cookie for another 30 days.
+      if (auth.remember && auth.rawToken) {
+        const expiresMs = Date.parse(auth.expiresAt || "") || 0;
+        const renewThresholdMs = REMEMBER_SESSION_TTL_MS - 24 * 60 * 60 * 1000;
+        if (expiresMs - Date.now() < renewThresholdMs) {
+          const nextExpiresIso = new Date(Date.now() + REMEMBER_SESSION_TTL_MS).toISOString();
+          db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").run(
+            nextExpiresIso,
+            auth.tokenHash
+          );
+          extraHeaders["Set-Cookie"] = buildSessionSetCookieHeader(auth.rawToken, {
+            remember: true,
+            secure: secureCookie
+          });
         }
-      });
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          reason: "ok",
+          session: {
+            role: auth.role,
+            name: auth.displayName,
+            username: auth.username,
+            roleLabel: auth.badge,
+            accountId: auth.accountId,
+            userId: auth.userId,
+            loggedInAt: formatDateTime(new Date(auth.createdAt || Date.now())),
+            remember: auth.remember
+          }
+        },
+        200,
+        extraHeaders
+      );
     }
 
     if (pathname === "/api/logout" && method === "POST") {

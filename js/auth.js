@@ -50,6 +50,9 @@
 
   // Active session panel
   const activeSessionPanel = document.getElementById("active-session-panel");
+  const activeSessionCaptionEl = activeSessionPanel
+    ? activeSessionPanel.querySelector(".active-session-caption")
+    : null;
   const activeSessionRoleEl = document.getElementById("active-session-role");
   const btnSessionLogout = document.getElementById("btn-session-logout");
 
@@ -67,6 +70,7 @@
   const ADMIN_CONTACT_PHONE = "0812-5861-8494";
   const LOGIN_GUARD_STORAGE_KEY = "portal_pengaduan_login_guard";
   const SESSION_STORAGE_KEY = "portal_pengaduan_session";
+  const LOGOUT_SIGNAL_STORAGE_KEY = "portal_pengaduan_logout_signal";
 
   let authMode = "login"; // 'login' | 'signup'
   let isSubmitting = false;
@@ -576,6 +580,11 @@
           ? `${existing.username} (${roleLabel})`
           : roleLabel;
 
+      if (activeSessionCaptionEl) {
+        activeSessionCaptionEl.textContent = existing.remember
+          ? "Sesi aktif · Tetap masuk di perangkat ini"
+          : "Sesi aktif";
+      }
       if (activeSessionRoleEl) {
         activeSessionRoleEl.textContent = displayLabel;
       }
@@ -1327,6 +1336,7 @@
       });
       if (loginUsernameInput) loginUsernameInput.value = "";
       passwordInput.value = "";
+      if (rememberInput) rememberInput.checked = false;
       setPasswordVisibility(false);
       setRoleError("", roleGrid, roleError);
       setFieldError(loginUsernameInput, loginUsernameError, "");
@@ -1351,7 +1361,18 @@
   }
 
   window.addEventListener("storage", (event) => {
-    if (event.key === SESSION_STORAGE_KEY || event.key === null) {
+    if (
+      event.key === SESSION_STORAGE_KEY ||
+      event.key === LOGOUT_SIGNAL_STORAGE_KEY ||
+      event.key === null
+    ) {
+      if (
+        event.key === LOGOUT_SIGNAL_STORAGE_KEY &&
+        window.PortalData &&
+        typeof window.PortalData.clearSession === "function"
+      ) {
+        window.PortalData.clearSession();
+      }
       const hasSession = syncActiveSessionUI();
       if (!hasSession) {
         syncLoginGuardUI({ notifyOnUnlock: true });
@@ -1379,11 +1400,35 @@
   async function initLoginPage() {
     syncRoleSelection();
     syncSignupRoleSelection();
+
+    // Prevent login-form flash if a cached local session already exists while verifying with server
+    if (getActiveSession()) {
+      syncActiveSessionUI();
+    }
+
     if (window.PortalData && typeof window.PortalData.syncServerLoginGuard === "function") {
       await window.PortalData.syncServerLoginGuard();
     }
     if (window.PortalData && typeof window.PortalData.restoreSession === "function") {
       const restored = await window.PortalData.restoreSession();
+      if (
+        restored &&
+        restored.ok &&
+        restored.session &&
+        restored.session.remember
+      ) {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("stay") !== "1") {
+          if (
+            window.PortalDeviceTracker &&
+            typeof window.PortalDeviceTracker.markNavigatingInternal === "function"
+          ) {
+            window.PortalDeviceTracker.markNavigatingInternal();
+          }
+          window.location.replace("pengaduan.html");
+          return;
+        }
+      }
       if (
         restored &&
         (restored.reason === "role_inactive" || restored.reason === "account_inactive")

@@ -1,7 +1,8 @@
 (function (global) {
   const STORAGE_KEYS = {
     session: "portal_pengaduan_session",
-    loginGuard: "portal_pengaduan_login_guard"
+    loginGuard: "portal_pengaduan_login_guard",
+    logoutSignal: "portal_pengaduan_logout_signal"
   };
 
   const ROLE_META = {
@@ -1651,6 +1652,8 @@
       // Proceed with local cleanup even if server is unreachable
     }
     clearSession();
+    // Broadcast logout across all open tabs (works even when session used sessionStorage / remember=false)
+    safeWrite(global.localStorage, STORAGE_KEYS.logoutSignal, Date.now());
   }
 
   async function restoreSession() {
@@ -1686,6 +1689,7 @@
       const displayName =
         roleKey === "admin" ? meta.badge : username || String(data.session.name || "").trim() || meta.badge;
 
+      const isRemembered = Boolean(data.session.remember);
       const sessionObj = {
         role: roleKey,
         name: displayName,
@@ -1693,9 +1697,10 @@
         roleLabel: meta.badge,
         accountId: data.session.accountId || null,
         userId: data.session.userId || `local_${roleKey}`,
-        loggedInAt: data.session.loggedInAt || formatDateTime()
+        loggedInAt: data.session.loggedInAt || formatDateTime(),
+        remember: isRemembered
       };
-      saveSession(sessionObj, Boolean(data.session.remember));
+      saveSession(sessionObj, isRemembered);
       return { ok: true, reason: "ok", session: sessionObj };
     } catch (err) {
       return { ok: false, reason: "network_error", session: null, error: err };
@@ -2178,7 +2183,8 @@
         roleLabel: account.roleLabel,
         accountId: account.accountId,
         userId: account.userId,
-        loggedInAt: sessionData.loggedInAt || formatDateTime()
+        loggedInAt: sessionData.loggedInAt || formatDateTime(),
+        remember: Boolean(remember)
       },
       Boolean(remember)
     );

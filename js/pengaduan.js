@@ -7291,6 +7291,11 @@
   });
 
   window.addEventListener("storage", (event) => {
+    if (event.key === "portal_pengaduan_logout_signal") {
+      Data.clearSession();
+      window.location.replace("index.html?logout=1");
+      return;
+    }
     if (
       event.key === "portal_pengaduan_session" ||
       event.key === null

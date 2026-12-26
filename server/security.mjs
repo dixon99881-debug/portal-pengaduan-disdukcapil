@@ -106,7 +106,10 @@ export function buildSessionSetCookieHeader(rawToken, { remember = false, secure
     "SameSite=Lax"
   ];
   if (remember) {
-    parts.push(`Max-Age=${Math.floor(REMEMBER_SESSION_TTL_MS / 1000)}`);
+    const maxAgeSec = Math.floor(REMEMBER_SESSION_TTL_MS / 1000);
+    const expiresUtc = new Date(Date.now() + REMEMBER_SESSION_TTL_MS).toUTCString();
+    parts.push(`Max-Age=${maxAgeSec}`);
+    parts.push(`Expires=${expiresUtc}`);
   }
   if (secure) {
     parts.push("Secure");
