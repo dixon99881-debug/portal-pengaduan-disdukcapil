@@ -9,7 +9,10 @@
       : { ok: false, reason: "none", session: null };
 
   if (!sessionCheck || !sessionCheck.ok || !sessionCheck.session || !sessionCheck.session.role) {
-    if (sessionCheck && sessionCheck.reason === "role_inactive") {
+    if (
+      sessionCheck &&
+      (sessionCheck.reason === "role_inactive" || sessionCheck.reason === "account_inactive")
+    ) {
       window.location.replace("index.html?auth=inactive");
     } else {
       window.location.replace("index.html?auth=required");
@@ -21,6 +24,7 @@
 
   // Application State (populated from Local Server SQLite DB)
   let users = Data.loadRoles ? Data.loadRoles() : [];
+  let personnelAccounts = [];
   let complaints = [];
   let citizens = [];
   let unitNotificationEmails = [];
@@ -46,6 +50,12 @@
   let bypassDuplicateTicket = false;
   const initialRole = Data.normalizeRoleKey ? Data.normalizeRoleKey(session.role) : session.role;
   const currentRole = Data.ROLE_META[initialRole] ? initialRole : "petugas";
+  const currentUserDisplayName =
+    currentRole === "admin"
+      ? (Data.ROLE_META.admin && Data.ROLE_META.admin.badge) || "Admin"
+      : String(session.username || session.name || "").trim() ||
+        (Data.ROLE_META[currentRole] && Data.ROLE_META[currentRole].badge) ||
+        currentRole;
   let currentPage = "overview";
   let statsPeriod = "month"; // 'week' | 'month' | '7d' | '30d' | 'year' | 'all' | 'custom_month'
   let statsCustomMonth = "";
@@ -56,6 +66,10 @@
   let complaintSearch = "";
   let userSearch = "";
   let userRoleFilter = "all";
+  let accountSearch = "";
+  let accountRoleFilter = "all";
+  let isAddingAccount = false;
+  const busyAccountActionIds = new Set();
   let citizenSearch = "";
   let citizenStatusFilter = "all";
   let notifySearch = "";
@@ -98,6 +112,7 @@
   const navBadgeUnread = document.getElementById("nav-badge-unread");
 
   const sidebarRoleName = document.getElementById("sidebar-role-name");
+  const sidebarRoleCaption = document.getElementById("sidebar-role-caption");
   const logoutBtn = document.getElementById("btn-logout");
 
   const topbarTitle = document.getElementById("topbar-title");
@@ -207,6 +222,16 @@
   const searchUsersInput = document.getElementById("search-users");
   const filterUserRoleSelect = document.getElementById("filter-user-role");
   const tableUserListEl = document.getElementById("table-user-list");
+
+  // Personnel Accounts Management DOM (Admin)
+  const formAddAccount = document.getElementById("form-add-account");
+  const inpAccountRole = document.getElementById("inp-account-role");
+  const inpAccountUsername = document.getElementById("inp-account-username");
+  const btnAddAccount = document.getElementById("btn-add-account");
+  const searchAccountsInput = document.getElementById("search-accounts");
+  const filterAccountRoleSelect = document.getElementById("filter-account-role");
+  const accountsCountSummary = document.getElementById("accounts-count-summary");
+  const tableAccountListEl = document.getElementById("table-account-list");
 
   // Citizens Page DOM (Admin)
   const searchCitizensInput = document.getElementById("search-citizens");
@@ -1172,8 +1197,9 @@
     const meta = Data.ROLE_META[currentRole] || Data.ROLE_META.petugas;
     const matched = users.find((u) => u.role === currentRole);
     return {
-      id: matched ? matched.id : 0,
-      name: meta.badge,
+      id: session.accountId || (matched ? matched.id : 0),
+      name: currentUserDisplayName,
+      roleLabel: meta.badge,
       role: currentRole,
       active: matched ? Boolean(matched.active) : true
     };
@@ -1445,7 +1471,10 @@
 
     // Active role strip in sidebar footer
     if (sidebarRoleName) {
-      sidebarRoleName.textContent = meta.badge;
+      sidebarRoleName.textContent = currentUserDisplayName;
+    }
+    if (sidebarRoleCaption) {
+      sidebarRoleCaption.textContent = currentRole === "admin" ? "Peran aktif" : meta.badge;
     }
 
     // Topbar title & subtitle
@@ -1476,8 +1505,8 @@
         subtitle: "Catat laporan masyarakat dari loket"
       },
       users: {
-        title: "Kelola Peran",
-        subtitle: "Pengaturan peran dan status akses sistem pengaduan"
+        title: "Kelola Peran & Akun",
+        subtitle: "Pengaturan status akses divisi dan daftar akun personel terdaftar"
       },
       citizens: {
         title: "Data Masyarakat",
@@ -2182,8 +2211,81 @@
   }
 
   // ==========================================================================
-  // Page 4: Admin Roles
+  // Page 4: Admin Roles & Personnel Accounts
   // ==========================================================================
+  function formatAccountCreatedAt(isoStr) {
+    const ms = Date.parse(String(isoStr || ""));
+    if (!Number.isFinite(ms)) return "-";
+    return new Date(ms).toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function renderPersonnelAccountsTable() {
+    if (!tableAccountListEl) return;
+    const q = accountSearch.trim().toLowerCase();
+
+    const filtered = personnelAccounts.filter((acc) => {
+      if (accountRoleFilter !== "all" && acc.role !== accountRoleFilter) return false;
+      if (q) {
+        const meta = Data.ROLE_META[acc.role];
+        const hay = `${acc.username} ${acc.role} ${meta ? meta.badge : ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (accountsCountSummary) {
+      accountsCountSummary.textContent =
+        filtered.length === personnelAccounts.length
+          ? `${personnelAccounts.length} akun`
+          : `${filtered.length} dari ${personnelAccounts.length} akun`;
+    }
+
+    if (filtered.length === 0) {
+      const msg =
+        personnelAccounts.length === 0
+          ? "Belum ada akun personel terdaftar. Pegawai dapat mendaftar sendiri di halaman Daftar Akun, atau ditambahkan langsung di atas."
+          : "Tidak ada akun personel yang cocok dengan pencarian atau filter.";
+      tableAccountListEl.innerHTML = `<tr class="is-empty-row"><td colspan="5" class="empty-state">${Data.escapeHtml(msg)}</td></tr>`;
+      return;
+    }
+
+    tableAccountListEl.innerHTML = filtered
+      .map((acc) => {
+        const meta = Data.ROLE_META[acc.role];
+        const roleLabel = meta ? meta.badge : acc.role;
+        const statusHtml = acc.active
+          ? `<span class="status-badge is-done">Aktif</span>`
+          : `<span class="status-badge is-inactive">Nonaktif</span>`;
+        const isBusy = busyAccountActionIds.has(acc.id);
+
+        return `
+          <tr>
+            <td><span class="cell-primary">${Data.escapeHtml(acc.username)}</span></td>
+            <td><span class="cell-secondary">${Data.escapeHtml(roleLabel)}</span></td>
+            <td>${statusHtml}</td>
+            <td><span class="cell-secondary">${Data.escapeHtml(formatAccountCreatedAt(acc.createdAt))}</span></td>
+            <td class="cell-right col-actions">
+              <div class="action-group">
+                <button type="button" class="btn-secondary btn-sm" data-action="toggle-account" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
+                  ${acc.active ? "Nonaktifkan" : "Aktifkan"}
+                </button>
+                <button type="button" class="btn-danger-outline btn-sm" data-action="delete-account" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
+                  Hapus
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
   function renderUsersPage() {
     if (!tableUserListEl) return;
     const q = userSearch.trim().toLowerCase();
@@ -2202,33 +2304,39 @@
     });
 
     if (filtered.length === 0) {
-      tableUserListEl.innerHTML = `<tr class="is-empty-row"><td colspan="4" class="empty-state">Tidak ada peran yang cocok dengan pencarian.</td></tr>`;
-      return;
+      tableUserListEl.innerHTML = `<tr class="is-empty-row"><td colspan="5" class="empty-state">Tidak ada peran yang cocok dengan pencarian.</td></tr>`;
+    } else {
+      tableUserListEl.innerHTML = filtered
+        .map((u) => {
+          const meta = Data.ROLE_META[u.role];
+          const roleLabel = meta ? meta.badge : u.role;
+          const roleScope = meta ? meta.subtext : "-";
+          const countInRole =
+            u.role === "admin"
+              ? "Akun Admin"
+              : `${personnelAccounts.filter((a) => a.role === u.role).length} akun`;
+          const statusHtml = u.active
+            ? `<span class="status-badge is-done">Aktif</span>`
+            : `<span class="status-badge is-inactive">Nonaktif</span>`;
+
+          return `
+            <tr>
+              <td class="col-role">
+                <span class="cell-primary">${Data.escapeHtml(roleLabel)}</span>
+              </td>
+              <td class="col-scope"><span class="cell-secondary">${Data.escapeHtml(roleScope)}</span></td>
+              <td><span class="cell-secondary">${Data.escapeHtml(countInRole)}</span></td>
+              <td class="col-status">${statusHtml}</td>
+              <td class="cell-right col-actions">
+                <button type="button" class="btn-secondary btn-sm" data-action="edit-user" data-id="${u.id}">Atur</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
     }
 
-    tableUserListEl.innerHTML = filtered
-      .map((u) => {
-        const meta = Data.ROLE_META[u.role];
-        const roleLabel = meta ? meta.badge : u.role;
-        const roleScope = meta ? meta.subtext : "-";
-        const statusHtml = u.active
-          ? `<span class="status-badge is-done">Aktif</span>`
-          : `<span class="status-badge is-inactive">Nonaktif</span>`;
-
-        return `
-          <tr>
-            <td class="col-role">
-              <span class="cell-primary">${Data.escapeHtml(roleLabel)}</span>
-            </td>
-            <td class="col-scope"><span class="cell-secondary">${Data.escapeHtml(roleScope)}</span></td>
-            <td class="col-status">${statusHtml}</td>
-            <td class="cell-right col-actions">
-              <button type="button" class="btn-secondary btn-sm" data-action="edit-user" data-id="${u.id}">Atur</button>
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
+    renderPersonnelAccountsTable();
   }
 
   // ==========================================================================
@@ -5067,6 +5175,7 @@
             getDeviceTypeLabel(item.deviceType),
             item.locationLabel,
             item.ipAddress,
+            item.lastActor,
             roleInfo.label,
             item.lastRole,
             pageLabel,
@@ -5177,6 +5286,7 @@
             </td>
             <td class="col-device-status">${statusHtml}</td>
             <td class="col-device-role" data-label="Peran">
+              ${item.lastActor ? `<div class="device-actor-name">${Data.escapeHtml(item.lastActor)}</div>` : ""}
               <div><span class="device-role-pill ${roleInfo.pillClass}">${Data.escapeHtml(roleInfo.label)}</span></div>
               <div class="cell-secondary">${Data.escapeHtml(pageLabel)}</div>
             </td>
@@ -5544,6 +5654,108 @@
       complaintStatusFilter = "all";
       complaintCategoryFilter = catKey;
       navigateTo("complaints");
+    });
+  }
+
+  // Admin Personnel Accounts Events
+  if (searchAccountsInput) {
+    searchAccountsInput.addEventListener("input", () => {
+      accountSearch = searchAccountsInput.value;
+      renderPersonnelAccountsTable();
+    });
+  }
+
+  if (filterAccountRoleSelect) {
+    filterAccountRoleSelect.addEventListener("change", () => {
+      accountRoleFilter = filterAccountRoleSelect.value;
+      renderPersonnelAccountsTable();
+    });
+  }
+
+  if (formAddAccount) {
+    formAddAccount.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (currentRole !== "admin" || isAddingAccount) return;
+      const roleVal = inpAccountRole ? inpAccountRole.value : "petugas";
+      const nameVal = inpAccountUsername ? inpAccountUsername.value.trim() : "";
+
+      if (Data.validateUsername) {
+        const check = Data.validateUsername(nameVal);
+        if (!check.ok) {
+          showToast(check.message, "error");
+          if (inpAccountUsername) inpAccountUsername.focus();
+          return;
+        }
+      }
+
+      isAddingAccount = true;
+      if (btnAddAccount) btnAddAccount.disabled = true;
+      try {
+        const created = await Data.createAccountRemote({ role: roleVal, username: nameVal });
+        if (created) {
+          personnelAccounts.unshift(created);
+        }
+        if (inpAccountUsername) inpAccountUsername.value = "";
+        renderUsersPage();
+        const roleBadge = (Data.ROLE_META[roleVal] && Data.ROLE_META[roleVal].badge) || roleVal;
+        showToast(`Akun "${created.username}" (${roleBadge}) berhasil ditambahkan.`, "success");
+      } catch (err) {
+        showToast((err && err.message) || "Gagal menambahkan akun personel.", "error");
+      } finally {
+        isAddingAccount = false;
+        if (btnAddAccount) btnAddAccount.disabled = false;
+      }
+    });
+  }
+
+  if (tableAccountListEl) {
+    tableAccountListEl.addEventListener("click", async (event) => {
+      if (currentRole !== "admin") return;
+      const btn = event.target.closest("[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const accId = Number(btn.dataset.accountId);
+      const target = personnelAccounts.find((a) => a.id === accId);
+      if (!target || busyAccountActionIds.has(accId)) return;
+
+      if (action === "toggle-account") {
+        busyAccountActionIds.add(accId);
+        renderPersonnelAccountsTable();
+        try {
+          const updated = await Data.updateAccountRemote(accId, { active: !target.active });
+          const idx = personnelAccounts.findIndex((a) => a.id === accId);
+          if (idx !== -1 && updated) personnelAccounts[idx] = updated;
+          renderUsersPage();
+          showToast(
+            `Akun "${target.username}" sekarang ${updated.active ? "Aktif" : "Nonaktif"}.`,
+            "success"
+          );
+        } catch (err) {
+          showToast((err && err.message) || "Gagal mengubah status akun.", "error");
+        } finally {
+          busyAccountActionIds.delete(accId);
+          renderPersonnelAccountsTable();
+        }
+      } else if (action === "delete-account") {
+        const roleBadge = (Data.ROLE_META[target.role] && Data.ROLE_META[target.role].badge) || target.role;
+        const ok = window.confirm(
+          `Hapus akun "${target.username}" dari divisi ${roleBadge}? Sesi aktif akun ini akan langsung dikeluarkan.`
+        );
+        if (!ok) return;
+        busyAccountActionIds.add(accId);
+        renderPersonnelAccountsTable();
+        try {
+          await Data.deleteAccountRemote(accId);
+          personnelAccounts = personnelAccounts.filter((a) => a.id !== accId);
+          renderUsersPage();
+          showToast(`Akun "${target.username}" berhasil dihapus.`, "success");
+        } catch (err) {
+          showToast((err && err.message) || "Gagal menghapus akun.", "error");
+        } finally {
+          busyAccountActionIds.delete(accId);
+          renderPersonnelAccountsTable();
+        }
+      }
     });
   }
 
@@ -6233,7 +6445,14 @@
     if (isSyncingData) return false;
     isSyncingData = true;
     try {
-      const [remoteRoles, remoteComplaints, remoteCitizens, remoteNotifyEmails, remoteDevices] = await Promise.all([
+      const [
+        remoteRoles,
+        remoteComplaints,
+        remoteCitizens,
+        remoteNotifyEmails,
+        remoteDevices,
+        remoteAccounts
+      ] = await Promise.all([
         Data.fetchRoles(),
         Data.fetchComplaints(),
         Data.fetchCitizens(),
@@ -6242,7 +6461,10 @@
           : Promise.resolve([]),
         currentRole === "admin" && typeof Data.fetchDeviceActivities === "function"
           ? Data.fetchDeviceActivities({ limit: 200 }).catch(() => deviceActivities)
-          : Promise.resolve(deviceActivities)
+          : Promise.resolve(deviceActivities),
+        currentRole === "admin" && typeof Data.fetchAccounts === "function"
+          ? Data.fetchAccounts().catch(() => personnelAccounts)
+          : Promise.resolve(personnelAccounts)
       ]);
 
       users = Array.isArray(remoteRoles) ? remoteRoles : users;
@@ -6252,6 +6474,9 @@
       if (currentRole === "admin" && Array.isArray(remoteDevices)) {
         deviceActivities = remoteDevices;
         devicesLastLoadedAt = Date.now();
+      }
+      if (currentRole === "admin" && Array.isArray(remoteAccounts)) {
+        personnelAccounts = remoteAccounts;
       }
       lastSyncedAt = Date.now();
 
@@ -6267,6 +6492,18 @@
       renderAll();
       return true;
     } catch (err) {
+      if (
+        err &&
+        (err.reason === "account_inactive" ||
+          err.reason === "role_inactive" ||
+          err.status === 401)
+      ) {
+        Data.clearSession();
+        window.location.replace(
+          err.status === 401 ? "index.html?auth=required" : "index.html?auth=inactive"
+        );
+        return false;
+      }
       console.error("Failed to sync from local server:", err);
       if (!silent) {
         showToast("Gagal memuat data dari server lokal. Periksa koneksi jaringan LAN kantor.", "error");

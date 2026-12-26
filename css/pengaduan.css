@@ -4654,3 +4654,65 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================================
+   Admin Personnel Accounts Management Panel
+   ========================================================================== */
+#page-users {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+#page-users[hidden] {
+  display: none;
+}
+
+.account-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.account-create-role {
+  flex: 0 0 185px;
+  margin: 0;
+}
+
+.account-create-name {
+  flex: 1 1 220px;
+  margin: 0;
+}
+
+.account-create-form .field input,
+.account-create-form .field select {
+  height: 34px;
+}
+
+.account-create-form .btn-sm {
+  height: 34px;
+  padding: 0 14px;
+}
+
+.device-actor-name {
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+@media (max-width: 720px) {
+  .account-create-role,
+  .account-create-name {
+    flex: 1 1 100%;
+  }
+
+  .account-create-form .btn-sm {
+    width: 100%;
+  }
+}

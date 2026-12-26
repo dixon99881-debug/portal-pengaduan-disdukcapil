@@ -5,6 +5,7 @@ import {
   mapDeviceActivityRow,
   mapNotificationEmailRow,
   mapRoleRow,
+  mapUserAccountRow,
   recordDeviceActivity,
   recordServerFailedLogin,
   resetServerLoginGuard
@@ -115,9 +116,36 @@ const ALLOWED_PAGES = new Set([
 ]);
 const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SIGNUP_ROLES = new Set(["petugas", "kabid", "sekretaris", "kadin"]);
+const USERNAME_ALLOWED_RE = /^[\p{L}\p{N}\s.,'_-]+$/u;
 
 const captchaRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40 });
+const signupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 20 });
 const deviceRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 120 });
+
+function validateAccountUsername(raw) {
+  const cleaned = cleanText(raw, 60);
+  if (!cleaned) {
+    return { ok: false, message: "Nama (username) wajib diisi." };
+  }
+  if (cleaned.length < 2) {
+    return { ok: false, message: "Nama (username) minimal 2 karakter." };
+  }
+  if (cleaned.length > 60) {
+    return { ok: false, message: "Nama (username) maksimal 60 karakter." };
+  }
+  if (!USERNAME_ALLOWED_RE.test(cleaned)) {
+    return {
+      ok: false,
+      message: "Nama hanya boleh berisi huruf, angka, spasi, titik, koma, tanda hubung (-), atau apostrof."
+    };
+  }
+  return {
+    ok: true,
+    username: cleaned,
+    usernameKey: cleaned.toLowerCase()
+  };
+}
 
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
@@ -473,7 +501,7 @@ export function createApiRouter({ db, config }) {
     const nowIso = new Date().toISOString();
     const sessionRow = db
       .prepare(
-        "SELECT token_hash, role, remember, created_at, expires_at, last_seen_at FROM sessions WHERE token_hash = ?"
+        "SELECT token_hash, role, user_id, display_name, remember, created_at, expires_at, last_seen_at FROM sessions WHERE token_hash = ?"
       )
       .get(tokenHash);
 
@@ -500,6 +528,22 @@ export function createApiRouter({ db, config }) {
       return { ok: false, reason: "role_inactive" };
     }
 
+    let accountId = sessionRow.user_id ? Number(sessionRow.user_id) : null;
+    let displayName = cleanText(sessionRow.display_name, 60);
+
+    if (roleKey !== "admin" && accountId) {
+      const accountRow = db
+        .prepare("SELECT id, username, active FROM portal_users WHERE id = ? AND role = ?")
+        .get(accountId, roleKey);
+      if (!accountRow || !accountRow.active) {
+        db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+        return { ok: false, reason: "account_inactive" };
+      }
+      displayName = cleanText(accountRow.username, 60) || displayName;
+    }
+
+    const effectiveName = roleKey === "admin" ? ROLE_META.admin.badge : displayName || ROLE_META[roleKey].badge;
+
     // Lazily refresh last_seen_at at most once per minute
     const lastSeenMs = Date.parse(sessionRow.last_seen_at || "") || 0;
     if (Date.now() - lastSeenMs > 60 * 1000) {
@@ -510,9 +554,12 @@ export function createApiRouter({ db, config }) {
       ok: true,
       tokenHash,
       role: roleKey,
+      accountId,
+      username: roleKey === "admin" ? "" : displayName,
+      displayName: effectiveName,
       remember: Boolean(sessionRow.remember),
       createdAt: sessionRow.created_at,
-      userId: `local_${roleKey}`,
+      userId: accountId ? `user_${accountId}` : `local_${roleKey}`,
       badge: ROLE_META[roleKey].badge
     };
   }
@@ -520,11 +567,14 @@ export function createApiRouter({ db, config }) {
   function requireAuth(request) {
     const auth = resolveSession(request);
     if (!auth.ok) {
-      const status = auth.reason === "role_inactive" ? 403 : 401;
+      const status =
+        auth.reason === "role_inactive" || auth.reason === "account_inactive" ? 403 : 401;
       const message =
-        auth.reason === "role_inactive"
-          ? "Akses untuk peran ini telah dinonaktifkan oleh Administrator."
-          : "Sesi autentikasi tidak aktif. Silakan masuk kembali.";
+        auth.reason === "account_inactive"
+          ? "Akun Anda telah dinonaktifkan oleh Administrator."
+          : auth.reason === "role_inactive"
+            ? "Akses untuk peran ini telah dinonaktifkan oleh Administrator."
+            : "Sesi autentikasi tidak aktif. Silakan masuk kembali.";
       return {
         ok: false,
         response: jsonResponse({ ok: false, reason: auth.reason, message }, status)
@@ -618,8 +668,108 @@ export function createApiRouter({ db, config }) {
     }
 
     // ----------------------------------------------------------------------
-    // 4. Authentication: Login, Session, Logout
+    // 4. Authentication: Sign Up (Name Only), Login, Session, Logout
     // ----------------------------------------------------------------------
+    if (pathname === "/api/signup" && method === "POST") {
+      if (!signupRateLimiter(clientIp)) {
+        return jsonResponse(
+          { ok: false, reason: "rate_limited", message: "Terlalu banyak permintaan pendaftaran. Coba lagi sebentar lagi." },
+          429
+        );
+      }
+
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok || !parsed.data) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_request", message: "Permintaan pendaftaran tidak valid." },
+          400
+        );
+      }
+
+      const body = parsed.data;
+      const roleKey = normalizeRoleKey(body.role);
+      if (!SIGNUP_ROLES.has(roleKey)) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "invalid_role",
+            message:
+              roleKey === "admin"
+                ? "Peran Admin tidak mendukung pendaftaran mandiri."
+                : "Pilih divisi/peran yang valid untuk mendaftar."
+          },
+          400
+        );
+      }
+
+      const nameCheck = validateAccountUsername(body.username);
+      if (!nameCheck.ok) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_username", message: nameCheck.message },
+          400
+        );
+      }
+
+      if (config.captchaRequired) {
+        const captchaCheck = verifyLocalCaptcha(body.captchaId, body.captchaAnswer);
+        if (!captchaCheck.ok) {
+          return jsonResponse(
+            { ok: false, reason: captchaCheck.reason, message: captchaCheck.message },
+            400
+          );
+        }
+      }
+
+      const roleRow = db
+        .prepare("SELECT id, role, active FROM portal_roles WHERE role = ?")
+        .get(roleKey);
+      if (!roleRow || !roleRow.active) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "role_inactive",
+            message: `Pendaftaran untuk divisi ${ROLE_META[roleKey].badge} sedang dinonaktifkan oleh Administrator.`
+          },
+          403
+        );
+      }
+
+      const existing = db
+        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ?")
+        .get(roleKey, nameCheck.usernameKey);
+      if (existing) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "username_exists",
+            message: `Nama "${existing.username}" sudah terdaftar pada divisi ${ROLE_META[roleKey].badge}. Silakan langsung masuk.`
+          },
+          409
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const info = db
+        .prepare(
+          `INSERT INTO portal_users (role, username, username_key, active, created_at, updated_at)
+           VALUES (?, ?, ?, 1, ?, ?)`
+        )
+        .run(roleKey, nameCheck.username, nameCheck.usernameKey, nowIso, nowIso);
+
+      const created = db
+        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
+        .get(Number(info.lastInsertRowid));
+
+      return jsonResponse(
+        {
+          ok: true,
+          user: mapUserAccountRow(created),
+          roleLabel: ROLE_META[roleKey].badge
+        },
+        201
+      );
+    }
+
     if (pathname === "/api/login" && method === "POST") {
       const guardBefore = getServerLoginGuardStatus(db, clientIp);
       if (guardBefore.isLocked) {
@@ -654,7 +804,67 @@ export function createApiRouter({ db, config }) {
         );
       }
 
-      if (config.captchaRequired) {
+      // Non-admin roles require a registered username (person's name); Admin stays unchanged
+      let userAccount = null;
+      if (roleKey !== "admin") {
+        const nameCheck = validateAccountUsername(body.username);
+        if (!nameCheck.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "username_required",
+              message: nameCheck.message,
+              guard: guardBefore
+            },
+            400
+          );
+        }
+
+        if (config.captchaRequired) {
+          const captchaCheck = verifyLocalCaptcha(body.captchaId, body.captchaAnswer);
+          if (!captchaCheck.ok) {
+            return jsonResponse(
+              {
+                ok: false,
+                reason: captchaCheck.reason,
+                message: captchaCheck.message,
+                guard: guardBefore
+              },
+              400
+            );
+          }
+        }
+
+        userAccount = db
+          .prepare(
+            "SELECT id, role, username, active FROM portal_users WHERE role = ? AND username_key = ?"
+          )
+          .get(roleKey, nameCheck.usernameKey);
+
+        if (!userAccount) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "user_not_found",
+              message: `Nama "${nameCheck.username}" belum terdaftar pada divisi ${ROLE_META[roleKey].badge}. Silakan daftar akun terlebih dahulu.`,
+              guard: guardBefore
+            },
+            404
+          );
+        }
+
+        if (!userAccount.active) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "account_inactive",
+              message: `Akun "${userAccount.username}" sedang dinonaktifkan oleh Administrator.`,
+              guard: guardBefore
+            },
+            403
+          );
+        }
+      } else if (config.captchaRequired) {
         const captchaCheck = verifyLocalCaptcha(body.captchaId, body.captchaAnswer);
         if (!captchaCheck.ok) {
           return jsonResponse(
@@ -720,15 +930,32 @@ export function createApiRouter({ db, config }) {
       const expiresIso = new Date(now + ttlMs).toISOString();
       const ua = cleanText(request.headers.get("user-agent"), 256);
 
+      const accountId = userAccount ? Number(userAccount.id) : null;
+      const displayName = userAccount ? String(userAccount.username) : ROLE_META[roleKey].badge;
+
       db.prepare(
-        `INSERT INTO sessions (token_hash, role, remember, ip_address, user_agent, created_at, expires_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(tokenHash, roleKey, remember ? 1 : 0, clientIp, ua, nowIso, expiresIso, nowIso);
+        `INSERT INTO sessions (token_hash, role, user_id, display_name, remember, ip_address, user_agent, created_at, expires_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        tokenHash,
+        roleKey,
+        accountId,
+        displayName,
+        remember ? 1 : 0,
+        clientIp,
+        ua,
+        nowIso,
+        expiresIso,
+        nowIso
+      );
 
       const sessionObj = {
         role: roleKey,
-        name: ROLE_META[roleKey].badge,
-        userId: `local_${roleKey}`,
+        name: displayName,
+        username: userAccount ? String(userAccount.username) : "",
+        roleLabel: ROLE_META[roleKey].badge,
+        accountId,
+        userId: accountId ? `user_${accountId}` : `local_${roleKey}`,
         loggedInAt: formatDateTime(new Date(now)),
         remember
       };
@@ -750,7 +977,9 @@ export function createApiRouter({ db, config }) {
       const auth = resolveSession(request);
       if (!auth.ok) {
         const extra =
-          auth.reason === "role_inactive" || auth.reason === "expired"
+          auth.reason === "role_inactive" ||
+          auth.reason === "account_inactive" ||
+          auth.reason === "expired"
             ? { "Set-Cookie": buildClearSessionCookieHeader({ secure: secureCookie }) }
             : {};
         return jsonResponse({ ok: false, reason: auth.reason, session: null }, 200, extra);
@@ -760,7 +989,10 @@ export function createApiRouter({ db, config }) {
         reason: "ok",
         session: {
           role: auth.role,
-          name: auth.badge,
+          name: auth.displayName,
+          username: auth.username,
+          roleLabel: auth.badge,
+          accountId: auth.accountId,
           userId: auth.userId,
           loggedInAt: formatDateTime(new Date(auth.createdAt || Date.now())),
           remember: auth.remember
@@ -806,9 +1038,11 @@ export function createApiRouter({ db, config }) {
       const rawPage = cleanText(body.page, 32).toLowerCase();
       const page = ALLOWED_PAGES.has(rawPage) ? rawPage : "login";
 
-      // Derive role STRICTLY from verified server session cookie (never trust client!)
+      // Derive role & actor STRICTLY from verified server session cookie (never trust client!)
       const sessionAuth = resolveSession(request);
       const effectiveRole = sessionAuth.ok ? sessionAuth.role : "guest";
+      const effectiveActor =
+        sessionAuth.ok && sessionAuth.role !== "admin" ? sessionAuth.username || "" : "";
 
       const info = parseDeviceInfo(request, body);
       const locationLabel =
@@ -822,6 +1056,7 @@ export function createApiRouter({ db, config }) {
         deviceId,
         event,
         role: effectiveRole,
+        actor: effectiveActor,
         page,
         deviceType: info.deviceType,
         deviceName: info.deviceName,
@@ -930,6 +1165,157 @@ export function createApiRouter({ db, config }) {
         .prepare("SELECT id, role, active FROM portal_roles WHERE role = ?")
         .get(targetRole);
       return jsonResponse({ ok: true, data: mapRoleRow(updated) });
+    }
+
+    // ----------------------------------------------------------------------
+    // 6B. Personnel Accounts Management (Admin-only CRUD)
+    // ----------------------------------------------------------------------
+    if (pathname === "/api/users" && method === "GET") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+      if (check.auth.role !== "admin") {
+        return jsonResponse(
+          { ok: false, reason: "forbidden", message: "Hanya Administrator yang dapat melihat daftar akun." },
+          403
+        );
+      }
+      const rows = db
+        .prepare(
+          "SELECT id, role, username, active, created_at, updated_at FROM portal_users ORDER BY created_at DESC, id DESC"
+        )
+        .all();
+      return jsonResponse({ ok: true, data: rows.map(mapUserAccountRow) });
+    }
+
+    if (pathname === "/api/users" && method === "POST") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+      if (check.auth.role !== "admin") {
+        return jsonResponse(
+          { ok: false, reason: "forbidden", message: "Hanya Administrator yang dapat menambah akun." },
+          403
+        );
+      }
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok || !parsed.data) return jsonResponse({ ok: false, reason: "invalid_json" }, 400);
+
+      const roleKey = normalizeRoleKey(parsed.data.role);
+      if (!SIGNUP_ROLES.has(roleKey)) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_role", message: "Pilih divisi yang valid (bukan Admin)." },
+          400
+        );
+      }
+      const nameCheck = validateAccountUsername(parsed.data.username);
+      if (!nameCheck.ok) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_username", message: nameCheck.message },
+          400
+        );
+      }
+      const existing = db
+        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ?")
+        .get(roleKey, nameCheck.usernameKey);
+      if (existing) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "username_exists",
+            message: `Nama "${existing.username}" sudah terdaftar pada divisi ${ROLE_META[roleKey].badge}.`
+          },
+          409
+        );
+      }
+      const nowIso = new Date().toISOString();
+      const info = db
+        .prepare(
+          `INSERT INTO portal_users (role, username, username_key, active, created_at, updated_at)
+           VALUES (?, ?, ?, 1, ?, ?)`
+        )
+        .run(roleKey, nameCheck.username, nameCheck.usernameKey, nowIso, nowIso);
+      const created = db
+        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
+        .get(Number(info.lastInsertRowid));
+      return jsonResponse({ ok: true, data: mapUserAccountRow(created) }, 201);
+    }
+
+    if (pathname.startsWith("/api/users/") && (method === "PATCH" || method === "DELETE")) {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+      if (check.auth.role !== "admin") {
+        return jsonResponse(
+          { ok: false, reason: "forbidden", message: "Hanya Administrator yang dapat mengelola akun." },
+          403
+        );
+      }
+      const numericId = Number.parseInt(
+        decodeURIComponent(pathname.slice("/api/users/".length)),
+        10
+      );
+      if (!Number.isFinite(numericId) || numericId <= 0) {
+        return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
+      }
+      const existing = db
+        .prepare("SELECT id, role, username, username_key, active FROM portal_users WHERE id = ?")
+        .get(numericId);
+      if (!existing) {
+        return jsonResponse({ ok: false, reason: "not_found", message: "Akun tidak ditemukan." }, 404);
+      }
+
+      if (method === "DELETE") {
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+        db.prepare("DELETE FROM portal_users WHERE id = ?").run(numericId);
+        return jsonResponse({ ok: true });
+      }
+
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok || !parsed.data) return jsonResponse({ ok: false, reason: "invalid_json" }, 400);
+
+      const nowIso = new Date().toISOString();
+      const nextActive =
+        parsed.data.active !== undefined ? Boolean(parsed.data.active) : Boolean(existing.active);
+      let nextUsername = existing.username;
+      let nextUsernameKey = existing.username_key;
+
+      if (parsed.data.username !== undefined) {
+        const nameCheck = validateAccountUsername(parsed.data.username);
+        if (!nameCheck.ok) {
+          return jsonResponse(
+            { ok: false, reason: "invalid_username", message: nameCheck.message },
+            400
+          );
+        }
+        const conflict = db
+          .prepare("SELECT id FROM portal_users WHERE role = ? AND username_key = ? AND id != ?")
+          .get(existing.role, nameCheck.usernameKey, numericId);
+        if (conflict) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "username_exists",
+              message: `Nama "${nameCheck.username}" sudah digunakan pada divisi ${ROLE_META[existing.role].badge}.`
+            },
+            409
+          );
+        }
+        nextUsername = nameCheck.username;
+        nextUsernameKey = nameCheck.usernameKey;
+      }
+
+      db.prepare(
+        "UPDATE portal_users SET username = ?, username_key = ?, active = ?, updated_at = ? WHERE id = ?"
+      ).run(nextUsername, nextUsernameKey, nextActive ? 1 : 0, nowIso, numericId);
+
+      if (!nextActive) {
+        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+      } else if (nextUsername !== existing.username) {
+        db.prepare("UPDATE sessions SET display_name = ? WHERE user_id = ?").run(nextUsername, numericId);
+      }
+
+      const updated = db
+        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
+        .get(numericId);
+      return jsonResponse({ ok: true, data: mapUserAccountRow(updated) });
     }
 
     // ----------------------------------------------------------------------

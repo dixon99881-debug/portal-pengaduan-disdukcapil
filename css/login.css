@@ -819,3 +819,97 @@ body {
     height: 38px;
   }
 }
+
+
+/* Auth Mode Switcher (Masuk / Daftar Akun) */
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+}
+
+.auth-mode-tabs[hidden] {
+  display: none;
+}
+
+.auth-mode-tab {
+  height: 34px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.auth-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+.auth-mode-tab.is-active {
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.auth-mode-tab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+.field[hidden] {
+  display: none;
+}
+
+.field-caption-muted {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.field-hint-note {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.auth-switch-hint {
+  margin-top: 2px;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.link-inline-btn {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(244, 244, 245, 0.35);
+  transition: text-decoration-color var(--transition), opacity var(--transition);
+}
+
+.link-inline-btn:hover {
+  text-decoration-color: var(--text-primary);
+}
+
+.status-banner .link-inline-btn {
+  margin-left: 4px;
+  color: inherit;
+  text-decoration-color: currentColor;
+}

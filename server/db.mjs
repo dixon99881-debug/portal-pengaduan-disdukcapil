@@ -23,9 +23,23 @@ const SCHEMA_SQL = `
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
   );
 
+  CREATE TABLE IF NOT EXISTS portal_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,
+    username TEXT NOT NULL,
+    username_key TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    UNIQUE(role, username_key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_portal_users_role ON portal_users(role);
+
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     role TEXT NOT NULL,
+    user_id INTEGER,
+    display_name TEXT NOT NULL DEFAULT '',
     remember INTEGER NOT NULL DEFAULT 0,
     ip_address TEXT NOT NULL DEFAULT '',
     user_agent TEXT NOT NULL DEFAULT '',
@@ -114,6 +128,7 @@ const SCHEMA_SQL = `
     ip_address TEXT NOT NULL DEFAULT '',
     location_label TEXT NOT NULL DEFAULT '',
     last_role TEXT NOT NULL DEFAULT 'guest',
+    last_actor TEXT NOT NULL DEFAULT '',
     current_page TEXT NOT NULL DEFAULT 'login',
     is_online INTEGER NOT NULL DEFAULT 1,
     first_seen_at TEXT NOT NULL,
@@ -155,6 +170,18 @@ export function openLocalDatabase(dbPath, initialPasswords = {}) {
   `);
   db.exec(SCHEMA_SQL);
 
+  // Safe additive column migrations for existing local portal.db databases
+  const ensureColumn = (tableName, columnName, definitionSql) => {
+    const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+    if (!cols.some((c) => c && c.name === columnName)) {
+      db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definitionSql}`);
+    }
+  };
+  ensureColumn("sessions", "user_id", "INTEGER");
+  ensureColumn("sessions", "display_name", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("device_activity", "last_actor", "TEXT NOT NULL DEFAULT ''");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);");
+
   // Seed default 5 roles if not already present (never overwrites existing password hashes)
   const checkRoleStmt = db.prepare("SELECT id FROM portal_roles WHERE role = ?");
   const insertRoleStmt = db.prepare(
@@ -187,6 +214,18 @@ export function mapRoleRow(row) {
     id: Number(row.id),
     role: String(row.role),
     active: Boolean(row.active)
+  };
+}
+
+export function mapUserAccountRow(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    role: String(row.role),
+    username: String(row.username || ""),
+    active: Boolean(row.active),
+    created_at: String(row.created_at || ""),
+    updated_at: String(row.updated_at || "")
   };
 }
 
@@ -251,6 +290,7 @@ export function mapDeviceActivityRow(row) {
     ip_address: String(row.ip_address || ""),
     location_label: String(row.location_label || ""),
     last_role: String(row.last_role || "guest"),
+    last_actor: String(row.last_actor || ""),
     current_page: String(row.current_page || "login"),
     is_online: Boolean(row.is_online),
     first_seen_at: String(row.first_seen_at || ""),
@@ -405,10 +445,10 @@ export function recordDeviceActivity(db, payload) {
     db.prepare(
       `INSERT INTO device_activity (
         device_id, device_type, device_name, os_name, browser_name, browser_version,
-        screen_info, timezone, language, ip_address, location_label, last_role,
+        screen_info, timezone, language, ip_address, location_label, last_role, last_actor,
         current_page, is_online, first_seen_at, session_started_at, last_seen_at,
         visit_count, recent_sessions_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       payload.deviceId,
       payload.deviceType,
@@ -422,6 +462,7 @@ export function recordDeviceActivity(db, payload) {
       payload.ipAddress,
       payload.locationLabel,
       payload.role || "guest",
+      payload.actor || "",
       payload.page || "login",
       nextOnline,
       nowIso,
@@ -454,6 +495,12 @@ export function recordDeviceActivity(db, payload) {
       : isOffline
         ? existing.last_role || "guest"
         : payload.role || "guest";
+  const effectiveActor =
+    payload.role && payload.role !== "guest"
+      ? String(payload.actor || "")
+      : isOffline
+        ? String(existing.last_actor || "")
+        : "";
 
   let recentSessions = safeJsonParse(existing.recent_sessions_json, []);
   if (!Array.isArray(recentSessions)) recentSessions = [];
@@ -463,6 +510,7 @@ export function recordDeviceActivity(db, payload) {
       started_at: nowIso,
       ended_at: nowIso,
       role: effectiveRole,
+      actor: effectiveActor,
       page: payload.page || existing.current_page || "login"
     });
     recentSessions = recentSessions.slice(0, 10);
@@ -471,6 +519,7 @@ export function recordDeviceActivity(db, payload) {
       started_at: recentSessions[0].started_at || sessionStartedAt,
       ended_at: nowIso,
       role: effectiveRole,
+      actor: effectiveActor,
       page: payload.page || recentSessions[0].page || "login"
     };
   }
@@ -488,6 +537,7 @@ export function recordDeviceActivity(db, payload) {
       ip_address = COALESCE(NULLIF(?, ''), ip_address),
       location_label = COALESCE(NULLIF(?, ''), location_label),
       last_role = ?,
+      last_actor = ?,
       current_page = ?,
       is_online = ?,
       session_started_at = ?,
@@ -507,6 +557,7 @@ export function recordDeviceActivity(db, payload) {
     payload.ipAddress || "",
     payload.locationLabel || "",
     effectiveRole,
+    effectiveActor,
     payload.page || existing.current_page,
     nextOnline,
     sessionStartedAt,

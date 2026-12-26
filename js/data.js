@@ -469,17 +469,14 @@
 
   function normalizeRoleActor(actor, fallbackRoleOrHandler) {
     const raw = normalizeKabidText(String(actor || "").trim());
+    if (raw) {
+      return raw;
+    }
     const fallbackKey = getHandlerRoleKey(fallbackRoleOrHandler) || normalizeRoleKey(fallbackRoleOrHandler);
     if (fallbackKey && ROLE_META[fallbackKey]) {
       return ROLE_META[fallbackKey].badge;
     }
-    const lower = raw.toLowerCase();
-    if (lower.includes("loket") || lower.includes("petugas")) return ROLE_META.petugas.badge;
-    if (lower.includes("kabid")) return ROLE_META.kabid.badge;
-    if (lower.includes("sekdin") || lower.includes("sekretaris")) return ROLE_META.sekretaris.badge;
-    if (lower.includes("kadin") || lower.includes("kepala dinas")) return ROLE_META.kadin.badge;
-    if (lower.includes("admin")) return ROLE_META.admin.badge;
-    return raw || "-";
+    return "-";
   }
 
   function migrateRoles(list) {
@@ -1013,6 +1010,7 @@
         startedAt: String(item.started_at || ""),
         endedAt: String(item.ended_at || item.started_at || ""),
         role: String(item.role || "guest").toLowerCase(),
+        actor: String(item.actor || "").trim(),
         page: String(item.page || "login").toLowerCase()
       }));
 
@@ -1029,6 +1027,7 @@
       ipAddress: String(row.ip_address || "").trim(),
       locationLabel: String(row.location_label || "").trim(),
       lastRole: String(row.last_role || "guest").toLowerCase(),
+      lastActor: String(row.last_actor || "").trim(),
       currentPage: String(row.current_page || "login").toLowerCase(),
       isOnlineFlag: Boolean(row.is_online),
       firstSeenAt: String(row.first_seen_at || ""),
@@ -1037,6 +1036,85 @@
       visitCount: Math.max(1, Number(row.visit_count) || 1),
       recentSessions
     };
+  }
+
+  // ==========================================================================
+  // Personnel Accounts (Admin Management + Sign Up)
+  // ==========================================================================
+  function validateUsername(value) {
+    const clean = String(value ?? "")
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+    if (!clean) {
+      return { ok: false, value: "", message: "Nama (username) wajib diisi." };
+    }
+    if (clean.length < 2) {
+      return { ok: false, value: clean, message: "Nama (username) minimal 2 karakter." };
+    }
+    if (clean.length > 60) {
+      return { ok: false, value: clean, message: "Nama (username) maksimal 60 karakter." };
+    }
+    if (!/^[\p{L}\p{N}\s.,'_-]+$/u.test(clean)) {
+      return {
+        ok: false,
+        value: clean,
+        message: "Nama hanya boleh berisi huruf, angka, spasi, titik, koma, tanda hubung (-), atau apostrof."
+      };
+    }
+    return { ok: true, value: clean };
+  }
+
+  function mapAccountFromDb(row) {
+    if (!row || typeof row !== "object") return null;
+    const role = normalizeRoleKey(row.role);
+    if (!ROLE_META[role]) return null;
+    return {
+      id: Number(row.id),
+      role,
+      username: String(row.username || "").trim(),
+      active: row.active !== false,
+      createdAt: String(row.created_at || ""),
+      updatedAt: String(row.updated_at || "")
+    };
+  }
+
+  async function fetchAccounts() {
+    const res = await localApiJson("/api/users");
+    return (res.data || []).map(mapAccountFromDb).filter(Boolean);
+  }
+
+  async function createAccountRemote({ role, username }) {
+    const normalizedRole = normalizeRoleKey(role);
+    const check = validateUsername(username);
+    if (!check.ok) throw new Error(check.message);
+    const res = await localApiJson("/api/users", {
+      method: "POST",
+      body: { role: normalizedRole, username: check.value }
+    });
+    return mapAccountFromDb(res.data);
+  }
+
+  async function updateAccountRemote(id, payload) {
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error("ID akun tidak valid.");
+    }
+    const res = await localApiJson(`/api/users/${numericId}`, {
+      method: "PATCH",
+      body: payload || {}
+    });
+    return mapAccountFromDb(res.data);
+  }
+
+  async function deleteAccountRemote(id) {
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error("ID akun tidak valid.");
+    }
+    await localApiJson(`/api/users/${numericId}`, {
+      method: "DELETE"
+    });
   }
 
   function isDeviceCurrentlyOnline(device, nowMs = Date.now()) {
@@ -1399,15 +1477,27 @@
       changed = true;
     }
 
-    if ("username" in next) {
-      delete next.username;
-      changed = true;
-    }
-
     const roleBadge = ROLE_META[next.role]?.badge || next.role;
-    if (next.name !== roleBadge) {
-      next.name = roleBadge;
-      changed = true;
+    if (next.role === "admin") {
+      if (next.name !== roleBadge) {
+        next.name = roleBadge;
+        changed = true;
+      }
+      if ("username" in next && next.username) {
+        next.username = "";
+        changed = true;
+      }
+    } else {
+      const cleanUser = String(next.username || "").trim();
+      const desiredName = cleanUser || String(next.name || "").trim() || roleBadge;
+      if (next.name !== desiredName) {
+        next.name = desiredName;
+        changed = true;
+      }
+      if (next.roleLabel !== roleBadge) {
+        next.roleLabel = roleBadge;
+        changed = true;
+      }
     }
 
     return { session: next, changed };
@@ -1499,9 +1589,16 @@
         return { ok: false, reason: "invalid_role", session: null };
       }
 
+      const username = roleKey === "admin" ? "" : String(data.session.username || "").trim();
+      const displayName =
+        roleKey === "admin" ? meta.badge : username || String(data.session.name || "").trim() || meta.badge;
+
       const sessionObj = {
         role: roleKey,
-        name: meta.badge,
+        name: displayName,
+        username,
+        roleLabel: meta.badge,
+        accountId: data.session.accountId || null,
         userId: data.session.userId || `local_${roleKey}`,
         loggedInAt: data.session.loggedInAt || formatDateTime()
       };
@@ -1726,10 +1823,78 @@
     return getLoginGuardStatus();
   }
 
+  async function attemptSignup(role, username, { captchaId = "", captchaAnswer = "" } = {}) {
+    const normalizedRole = normalizeRoleKey(role);
+    if (!ROLE_META[normalizedRole] || normalizedRole === "admin") {
+      return {
+        ok: false,
+        reason: "invalid_role",
+        message: "Pilih divisi yang valid untuk mendaftar."
+      };
+    }
+
+    const check = validateUsername(username);
+    if (!check.ok) {
+      return {
+        ok: false,
+        reason: "invalid_username",
+        message: check.message
+      };
+    }
+
+    let apiRes;
+    try {
+      apiRes = await fetch("/api/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          role: normalizedRole,
+          username: check.value,
+          captchaId: String(captchaId || "").trim(),
+          captchaAnswer: String(captchaAnswer || "").trim()
+        })
+      });
+    } catch (_) {
+      return {
+        ok: false,
+        reason: "network_error",
+        message: "Tidak dapat terhubung ke server host lokal."
+      };
+    }
+
+    const contentType = String(apiRes.headers.get("content-type") || "").toLowerCase();
+    const apiData = contentType.includes("application/json")
+      ? await apiRes.json().catch(() => null)
+      : null;
+
+    if (!apiData) {
+      return {
+        ok: false,
+        reason: "api_unavailable",
+        message: "Layanan pendaftaran (/api/signup) tidak tersedia."
+      };
+    }
+
+    if (!apiRes.ok || !apiData.ok) {
+      return {
+        ok: false,
+        reason: String(apiData.reason || "signup_failed"),
+        message: String(apiData.message || "Gagal mendaftarkan akun.")
+      };
+    }
+
+    return {
+      ok: true,
+      user: mapAccountFromDb(apiData.user),
+      roleLabel: apiData.roleLabel || ROLE_META[normalizedRole].badge
+    };
+  }
+
   async function attemptLogin(
     role,
     password,
-    { remember = false, captchaId = "", captchaAnswer = "" } = {}
+    { remember = false, username = "", captchaId = "", captchaAnswer = "" } = {}
   ) {
     const guard = getLoginGuardStatus();
     if (guard.isLocked) {
@@ -1750,6 +1915,21 @@
         account: null,
         guard
       };
+    }
+
+    let cleanUsername = "";
+    if (normalizedRole !== "admin") {
+      const check = validateUsername(username);
+      if (!check.ok) {
+        return {
+          ok: false,
+          reason: "username_required",
+          message: check.message,
+          account: null,
+          guard
+        };
+      }
+      cleanUsername = check.value;
     }
 
     if (
@@ -1776,6 +1956,7 @@
         credentials: "same-origin",
         body: JSON.stringify({
           role: normalizedRole,
+          username: cleanUsername,
           password,
           remember: Boolean(remember),
           captchaId: String(captchaId || "").trim(),
@@ -1802,7 +1983,7 @@
       }
     }
 
-    if (apiRes.status === 404 || !apiData) {
+    if (!apiData || (apiRes.status === 404 && apiData.reason === "not_found")) {
       return {
         ok: false,
         reason: "api_unavailable",
@@ -1833,6 +2014,9 @@
         reason === "captcha_required" ||
         reason === "captcha_failed" ||
         reason === "captcha_expired" ||
+        reason === "username_required" ||
+        reason === "user_not_found" ||
+        reason === "account_inactive" ||
         reason === "role_inactive" ||
         reason === "rate_limited" ||
         reason === "server_config_error"
@@ -1867,11 +2051,19 @@
 
     resetLoginGuard();
     const sessionData = apiData.session || {};
+    const resolvedUsername =
+      normalizedRole === "admin" ? "" : String(sessionData.username || cleanUsername).trim();
+    const resolvedName =
+      normalizedRole === "admin" ? meta.badge : resolvedUsername || meta.badge;
+
     const account = {
       role: normalizedRole,
-      name: meta.badge,
+      name: resolvedName,
+      username: resolvedUsername,
+      roleLabel: meta.badge,
       label: meta.label,
       badge: meta.badge,
+      accountId: sessionData.accountId || null,
       userId: sessionData.userId || `local_${normalizedRole}`
     };
 
@@ -1879,6 +2071,9 @@
       {
         role: account.role,
         name: account.name,
+        username: account.username,
+        roleLabel: account.roleLabel,
+        accountId: account.accountId,
         userId: account.userId,
         loggedInAt: sessionData.loggedInAt || formatDateTime()
       },
@@ -1922,8 +2117,10 @@
     LOGIN_ROLES,
     LOGIN_GUARD_CONFIG,
     isBackendReady,
+    validateUsername,
     getLoginGuardStatus,
     syncServerLoginGuard,
+    attemptSignup,
     attemptLogin,
     resetLoginGuard,
     restoreSession,
@@ -1931,6 +2128,10 @@
     fetchRoles,
     updateRoleActive,
     checkRoleActiveRemote,
+    fetchAccounts,
+    createAccountRemote,
+    updateAccountRemote,
+    deleteAccountRemote,
     fetchCitizens,
     upsertCitizenRemote,
     deleteCitizenRemote,

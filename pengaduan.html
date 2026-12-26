@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local2" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local3" />
 </head>
 <body>
   <div class="app-layout">
@@ -146,7 +146,7 @@
           <div class="account-user">
             <div class="account-text">
               <span id="sidebar-role-name" class="account-name">Petugas Loket</span>
-              <span class="account-role">Peran aktif</span>
+              <span id="sidebar-role-caption" class="account-role">Peran aktif</span>
             </div>
           </div>
           <button type="button" id="btn-logout" class="btn-icon-logout" title="Keluar" aria-label="Keluar dari sistem">
@@ -644,9 +644,15 @@
           </div>
         </section>
 
-        <!-- PAGE 4: KELOLA PERAN (ADMIN) -->
-        <section id="page-users" class="page-section" hidden aria-label="Kelola peran">
+        <!-- PAGE 4: KELOLA PERAN & AKUN (ADMIN) -->
+        <section id="page-users" class="page-section" hidden aria-label="Kelola peran dan akun">
           <div class="surface-card table-panel">
+            <div class="panel-header panel-header-flush">
+              <div class="panel-title-group">
+                <h2 class="panel-title">Status Akses Divisi / Peran</h2>
+                <p class="panel-subtitle">Mengatur status aktif per divisi (penonaktifan divisi otomatis mengeluarkan seluruh sesi di divisi tersebut)</p>
+              </div>
+            </div>
             <div class="toolbar-row toolbar-flush">
               <div class="toolbar-left">
                 <label class="search-box">
@@ -673,11 +679,82 @@
                   <tr>
                     <th>Peran</th>
                     <th>Ruang Lingkup</th>
+                    <th>Akun Terdaftar</th>
                     <th>Status Akses</th>
                     <th class="cell-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="table-user-list"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="surface-card table-panel" id="accounts-panel">
+            <div class="panel-header panel-header-flush">
+              <div class="panel-title-group">
+                <h2 class="panel-title">Akun Personel Terdaftar per Divisi</h2>
+                <p class="panel-subtitle">Setiap personel menggunakan nama mereka sendiri sebagai username dengan kata sandi universal divisinya</p>
+              </div>
+              <span id="accounts-count-summary" class="citizens-summary-count">0 akun</span>
+            </div>
+
+            <form id="form-add-account" class="account-create-form" novalidate>
+              <div class="field account-create-role">
+                <label for="inp-account-role" class="sr-only">Pilih Divisi</label>
+                <select id="inp-account-role" required aria-label="Pilih divisi akun baru">
+                  <option value="petugas">Petugas Loket</option>
+                  <option value="kabid">Kabid</option>
+                  <option value="sekretaris">Sekretaris Dinas</option>
+                  <option value="kadin">Kepala Dinas</option>
+                </select>
+              </div>
+              <div class="field account-create-name">
+                <label for="inp-account-username" class="sr-only">Nama Lengkap (Username)</label>
+                <input
+                  type="text"
+                  id="inp-account-username"
+                  maxlength="60"
+                  placeholder="Tambah nama personel baru (contoh: Budi Santoso)"
+                  required
+                />
+              </div>
+              <button type="submit" id="btn-add-account" class="btn-primary btn-sm">Tambah Akun</button>
+            </form>
+
+            <div class="toolbar-row toolbar-flush">
+              <div class="toolbar-left">
+                <label class="search-box">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="search" id="search-accounts" maxlength="80" placeholder="Cari nama personel..." aria-label="Cari akun personel" />
+                </label>
+
+                <div class="field filter-select-field">
+                  <select id="filter-account-role" aria-label="Filter divisi akun">
+                    <option value="all">Semua Divisi</option>
+                    <option value="petugas">Petugas Loket</option>
+                    <option value="kabid">Kabid</option>
+                    <option value="sekretaris">Sekretaris Dinas</option>
+                    <option value="kadin">Kepala Dinas</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table data-table--accounts">
+                <thead>
+                  <tr>
+                    <th>Nama (Username)</th>
+                    <th>Divisi / Peran</th>
+                    <th>Status</th>
+                    <th>Terdaftar</th>
+                    <th class="cell-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="table-account-list"></tbody>
               </table>
             </div>
           </div>
@@ -1492,10 +1569,10 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local2" defer></script>
-  <script src="js/data.js?v=local2" defer></script>
-  <script src="js/attachments.js?v=local2" defer></script>
-  <script src="js/statistics.js?v=local2" defer></script>
-  <script src="js/pengaduan.js?v=local2" defer></script>
+  <script src="js/device-tracker.js?v=local3" defer></script>
+  <script src="js/data.js?v=local3" defer></script>
+  <script src="js/attachments.js?v=local3" defer></script>
+  <script src="js/statistics.js?v=local3" defer></script>
+  <script src="js/pengaduan.js?v=local3" defer></script>
 </body>
 </html>
