@@ -224,6 +224,8 @@ export function mapUserAccountRow(row) {
     role: String(row.role),
     username: String(row.username || ""),
     active: Boolean(row.active),
+    active_sessions: Number(row.active_sessions || 0),
+    last_seen_at: String(row.last_seen_at || ""),
     created_at: String(row.created_at || ""),
     updated_at: String(row.updated_at || "")
   };

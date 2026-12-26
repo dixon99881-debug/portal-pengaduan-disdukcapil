@@ -1074,6 +1074,8 @@
       role,
       username: String(row.username || "").trim(),
       active: row.active !== false,
+      activeSessions: Number(row.active_sessions || 0),
+      lastSeenAt: String(row.last_seen_at || ""),
       createdAt: String(row.created_at || ""),
       updatedAt: String(row.updated_at || "")
     };
@@ -1104,7 +1106,25 @@
       method: "PATCH",
       body: payload || {}
     });
-    return mapAccountFromDb(res.data);
+    return {
+      account: mapAccountFromDb(res.data),
+      roleChanged: Boolean(res.roleChanged),
+      sessionsRevoked: Number(res.sessionsRevoked || 0)
+    };
+  }
+
+  async function forceLogoutAccountRemote(id) {
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      throw new Error("ID akun tidak valid.");
+    }
+    const res = await localApiJson(`/api/users/${numericId}/logout`, {
+      method: "POST"
+    });
+    return {
+      account: mapAccountFromDb(res.data),
+      revokedCount: Number(res.revokedCount || 0)
+    };
   }
 
   async function deleteAccountRemote(id) {
@@ -1112,9 +1132,12 @@
     if (!Number.isFinite(numericId) || numericId <= 0) {
       throw new Error("ID akun tidak valid.");
     }
-    await localApiJson(`/api/users/${numericId}`, {
+    const res = await localApiJson(`/api/users/${numericId}`, {
       method: "DELETE"
     });
+    return {
+      revokedCount: Number(res.revokedCount || 0)
+    };
   }
 
   function isDeviceCurrentlyOnline(device, nowMs = Date.now()) {
@@ -2131,6 +2154,7 @@
     fetchAccounts,
     createAccountRemote,
     updateAccountRemote,
+    forceLogoutAccountRemote,
     deleteAccountRemote,
     fetchCitizens,
     upsertCitizenRemote,

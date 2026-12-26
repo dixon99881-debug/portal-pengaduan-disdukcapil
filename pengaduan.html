@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local3" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local4" />
 </head>
 <body>
   <div class="app-layout">
@@ -94,7 +94,7 @@
                 <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
                 <path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
-              <span>Kelola Peran</span>
+              <span>Peran &amp; Akun</span>
             </span>
             <span id="nav-badge-users" class="nav-badge">0</span>
           </button>
@@ -740,6 +740,25 @@
                     <option value="kadin">Kepala Dinas</option>
                   </select>
                 </div>
+
+                <div class="field filter-select-field">
+                  <select id="filter-account-status" aria-label="Filter status akun">
+                    <option value="all">Semua Status</option>
+                    <option value="active">Aktif</option>
+                    <option value="inactive">Nonaktif</option>
+                    <option value="online">Sedang Login</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <button type="button" id="btn-refresh-accounts" class="btn-secondary btn-sm" title="Segarkan daftar akun dan sesi aktif">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                  <span>Segarkan</span>
+                </button>
               </div>
             </div>
 
@@ -749,7 +768,7 @@
                   <tr>
                     <th>Nama (Username)</th>
                     <th>Divisi / Peran</th>
-                    <th>Status</th>
+                    <th>Status &amp; Sesi</th>
                     <th>Terdaftar</th>
                     <th class="cell-right">Aksi</th>
                   </tr>
@@ -1566,13 +1585,118 @@
     </div>
   </div>
 
+  <!-- MODAL 11: ATUR AKUN PERSONEL (ADMIN) -->
+  <div id="modal-edit-account" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-edit-account-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-edit-account-heading" class="modal-title">
+          <span>Atur Akun Personel</span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-edit-account" novalidate>
+        <div class="modal-body">
+          <input type="hidden" id="edit-account-id" />
+          <div id="edit-account-context" class="process-context"></div>
+
+          <div class="field">
+            <label for="inp-edit-account-username">Nama Lengkap (Username)</label>
+            <input
+              type="text"
+              id="inp-edit-account-username"
+              maxlength="60"
+              required
+              autocomplete="off"
+              placeholder="Contoh: Budi Santoso"
+            />
+            <span class="form-hint">Digunakan personel saat masuk dan ditampilkan pada riwayat tindak lanjut.</span>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="inp-edit-account-role">Divisi / Peran</label>
+              <select id="inp-edit-account-role" required>
+                <option value="petugas">Petugas Loket</option>
+                <option value="kabid">Kabid</option>
+                <option value="sekretaris">Sekretaris Dinas</option>
+                <option value="kadin">Kepala Dinas</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="inp-edit-account-active">Status Akun</label>
+              <select id="inp-edit-account-active" required>
+                <option value="true">Aktif (dapat masuk)</option>
+                <option value="false">Nonaktif (akses ditutup)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="edit-account-division-warning" class="inline-alert is-warning" hidden></div>
+
+          <div class="inline-alert is-info">
+            <div class="inline-alert-title">Keamanan Sesi Otomatis</div>
+            <div>Memindahkan divisi atau menonaktifkan akun akan langsung mengeluarkan seluruh sesi aktif personel tersebut. Setelah pindah divisi, personel masuk menggunakan kata sandi universal divisi barunya.</div>
+          </div>
+
+          <div id="edit-account-error" class="inline-alert is-danger" hidden aria-live="polite"></div>
+        </div>
+
+        <div class="modal-footer account-modal-footer">
+          <button type="button" id="btn-edit-account-force-logout" class="btn-danger-outline" hidden>Keluarkan Sesi</button>
+          <div class="account-modal-footer-actions">
+            <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+            <button type="submit" id="btn-save-edit-account" class="btn-primary">Simpan Perubahan</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 12: KONFIRMASI HAPUS AKUN PERSONEL (ADMIN) -->
+  <div id="modal-delete-account" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-delete-account-heading">
+    <div class="surface-card modal-card">
+      <div class="modal-header">
+        <h3 id="modal-delete-account-heading" class="modal-title">
+          <span>Hapus Akun Personel</span>
+        </h3>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="delete-account-target-id" />
+        <div id="modal-delete-account-context" class="process-context"></div>
+        <div class="inline-alert is-danger">
+          <div class="inline-alert-title">Hapus akun secara permanen</div>
+          <div>Akun personel ini akan dihapus dari sistem dan seluruh sesi aktifnya akan segera dikeluarkan. Catatan riwayat pengaduan yang pernah ditangani tetap tersimpan sebagai arsip.</div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-action="close-modal">Batal</button>
+        <button type="button" id="btn-confirm-delete-account" class="btn-danger">Hapus Akun</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local3" defer></script>
-  <script src="js/data.js?v=local3" defer></script>
-  <script src="js/attachments.js?v=local3" defer></script>
-  <script src="js/statistics.js?v=local3" defer></script>
-  <script src="js/pengaduan.js?v=local3" defer></script>
+  <script src="js/device-tracker.js?v=local4" defer></script>
+  <script src="js/data.js?v=local4" defer></script>
+  <script src="js/attachments.js?v=local4" defer></script>
+  <script src="js/statistics.js?v=local4" defer></script>
+  <script src="js/pengaduan.js?v=local4" defer></script>
 </body>
 </html>

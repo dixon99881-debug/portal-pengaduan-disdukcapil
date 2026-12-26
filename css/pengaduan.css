@@ -3150,9 +3150,26 @@
     grid-row: 2;
   }
 
-  .data-table--users td.col-actions {
+  .data-table--users td.col-role-accounts {
     grid-column: 1 / -1;
     grid-row: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .data-table--users td.col-role-accounts::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .data-table--users td.col-actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
     padding-top: 10px !important;
     margin-top: 2px;
     border-top: 1px solid var(--border-subtle);
@@ -3162,6 +3179,55 @@
 
   .data-table--users td.col-actions button {
     width: 100%;
+  }
+
+  /* Table 2B: Akun Personel Terdaftar */
+  .data-table--accounts td.col-account-name {
+    grid-column: 1 / 2;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .data-table--accounts td.col-account-status {
+    grid-column: 2 / 3;
+    grid-row: 1;
+    justify-self: end;
+    align-self: start;
+  }
+
+  .data-table--accounts td.col-account-role {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .data-table--accounts td.col-account-created {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .data-table--accounts td.col-account-role::before,
+  .data-table--accounts td.col-account-created::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .data-table--accounts td.col-actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    padding-top: 10px !important;
+    margin-top: 2px;
+    border-top: 1px solid var(--border-subtle);
   }
 
   /* Table 3: Data Masyarakat */
@@ -4706,6 +4772,95 @@
   margin-bottom: 2px;
 }
 
+.account-count-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.account-count-link:hover {
+  border-color: var(--accent);
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+}
+
+.account-count-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #86efac;
+  font-size: 0.7rem;
+}
+
+.account-status-stack {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.account-session-pill.is-online {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+
+.account-div-warning {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+  white-space: nowrap;
+}
+
+.account-last-seen {
+  font-size: 0.71875rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.account-modal-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.account-modal-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 @media (max-width: 720px) {
   .account-create-role,
   .account-create-name {
@@ -4713,6 +4868,22 @@
   }
 
   .account-create-form .btn-sm {
+    width: 100%;
+  }
+
+  .account-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .account-modal-footer-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .account-modal-footer-actions > button,
+  #btn-edit-account-force-logout {
+    flex: 1 1 auto;
     width: 100%;
   }
 }

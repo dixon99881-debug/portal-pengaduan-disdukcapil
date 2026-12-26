@@ -68,7 +68,13 @@
   let userRoleFilter = "all";
   let accountSearch = "";
   let accountRoleFilter = "all";
+  let accountStatusFilter = "all";
+  let accountsLastLoadedAt = 0;
+  let isRefreshingAccounts = false;
   let isAddingAccount = false;
+  let isSavingAccountEdit = false;
+  let isForcingAccountLogout = false;
+  let isDeletingAccount = false;
   const busyAccountActionIds = new Set();
   let citizenSearch = "";
   let citizenStatusFilter = "all";
@@ -224,14 +230,34 @@
   const tableUserListEl = document.getElementById("table-user-list");
 
   // Personnel Accounts Management DOM (Admin)
+  const accountsPanel = document.getElementById("accounts-panel");
   const formAddAccount = document.getElementById("form-add-account");
   const inpAccountRole = document.getElementById("inp-account-role");
   const inpAccountUsername = document.getElementById("inp-account-username");
   const btnAddAccount = document.getElementById("btn-add-account");
   const searchAccountsInput = document.getElementById("search-accounts");
   const filterAccountRoleSelect = document.getElementById("filter-account-role");
+  const filterAccountStatusSelect = document.getElementById("filter-account-status");
+  const btnRefreshAccounts = document.getElementById("btn-refresh-accounts");
   const accountsCountSummary = document.getElementById("accounts-count-summary");
   const tableAccountListEl = document.getElementById("table-account-list");
+
+  // Edit & Delete Personnel Account Modals DOM (Admin)
+  const modalEditAccount = document.getElementById("modal-edit-account");
+  const formEditAccount = document.getElementById("form-edit-account");
+  const editAccountId = document.getElementById("edit-account-id");
+  const editAccountContext = document.getElementById("edit-account-context");
+  const inpEditAccountUsername = document.getElementById("inp-edit-account-username");
+  const inpEditAccountRole = document.getElementById("inp-edit-account-role");
+  const inpEditAccountActive = document.getElementById("inp-edit-account-active");
+  const editAccountDivisionWarning = document.getElementById("edit-account-division-warning");
+  const editAccountError = document.getElementById("edit-account-error");
+  const btnEditAccountForceLogout = document.getElementById("btn-edit-account-force-logout");
+  const btnSaveEditAccount = document.getElementById("btn-save-edit-account");
+  const modalDeleteAccount = document.getElementById("modal-delete-account");
+  const deleteAccountTargetId = document.getElementById("delete-account-target-id");
+  const modalDeleteAccountContext = document.getElementById("modal-delete-account-context");
+  const btnConfirmDeleteAccount = document.getElementById("btn-confirm-delete-account");
 
   // Citizens Page DOM (Admin)
   const searchCitizensInput = document.getElementById("search-citizens");
@@ -1348,7 +1374,9 @@
       Boolean(modalDeleteCitizen && !modalDeleteCitizen.hidden) ||
       Boolean(modalDeleteNotifyEmail && !modalDeleteNotifyEmail.hidden) ||
       Boolean(modalDeviceDetail && !modalDeviceDetail.hidden) ||
-      Boolean(modalDeleteDevice && !modalDeleteDevice.hidden);
+      Boolean(modalDeleteDevice && !modalDeleteDevice.hidden) ||
+      Boolean(modalEditAccount && !modalEditAccount.hidden) ||
+      Boolean(modalDeleteAccount && !modalDeleteAccount.hidden);
     document.body.classList.toggle("is-scroll-locked", anyOverlayOpen);
     if (btnMobileMenu) {
       btnMobileMenu.setAttribute("aria-expanded", String(isSidebarOpen));
@@ -1401,6 +1429,10 @@
     }
     if (currentPage === "notifications") {
       loadEmailServiceStatus({ silent: true });
+    } else if (currentPage === "users" && currentRole === "admin") {
+      if (Date.now() - accountsLastLoadedAt > 5000) {
+        loadPersonnelAccounts({ silent: true });
+      }
     } else if (currentPage === "devices" && currentRole === "admin") {
       if (Date.now() - devicesLastLoadedAt > 5000) {
         loadDeviceActivities({ silent: true });
@@ -1429,7 +1461,7 @@
       ? getAssignedComplaints().filter(isComplaintActive).length
       : complaints.filter(isComplaintActive).length;
     navBadgeComplaints.textContent = String(pendingForBadge);
-    navBadgeUsers.textContent = String(users.length);
+    navBadgeUsers.textContent = String(personnelAccounts.length);
     if (navBadgeCitizens) navBadgeCitizens.textContent = String(citizens.length);
     if (navBadgeNotifications) {
       const activeNotifyCount = getVisibleNotificationEmails().filter((item) => item.active).length;
@@ -2213,6 +2245,55 @@
   // ==========================================================================
   // Page 4: Admin Roles & Personnel Accounts
   // ==========================================================================
+  function isDivisionActive(roleKey) {
+    const row = users.find((u) => u.role === roleKey);
+    return row ? Boolean(row.active) : true;
+  }
+
+  async function loadPersonnelAccounts({ silent = false } = {}) {
+    if (currentRole !== "admin" || typeof Data.fetchAccounts !== "function" || isRefreshingAccounts) {
+      return false;
+    }
+    isRefreshingAccounts = true;
+    if (btnRefreshAccounts) btnRefreshAccounts.disabled = true;
+    try {
+      const remoteAccounts = await Data.fetchAccounts();
+      personnelAccounts = Array.isArray(remoteAccounts) ? remoteAccounts : [];
+      accountsLastLoadedAt = Date.now();
+      renderSidebarAndTopbar();
+      if (currentPage === "users") {
+        renderUsersPage();
+      }
+      if (modalEditAccount && !modalEditAccount.hidden && editAccountId && editAccountId.value) {
+        const freshAcc = personnelAccounts.find((a) => a.id === Number(editAccountId.value));
+        if (freshAcc) {
+          renderEditAccountContext(freshAcc);
+        }
+      }
+      return true;
+    } catch (err) {
+      if (
+        err &&
+        (err.reason === "account_inactive" ||
+          err.reason === "role_inactive" ||
+          err.status === 401)
+      ) {
+        Data.clearSession();
+        window.location.replace(
+          err.status === 401 ? "index.html?auth=required" : "index.html?auth=inactive"
+        );
+        return false;
+      }
+      if (!silent) {
+        showToast((err && err.message) || "Gagal memuat daftar akun personel.", "error");
+      }
+      return false;
+    } finally {
+      isRefreshingAccounts = false;
+      if (btnRefreshAccounts) btnRefreshAccounts.disabled = false;
+    }
+  }
+
   function formatAccountCreatedAt(isoStr) {
     const ms = Date.parse(String(isoStr || ""));
     if (!Number.isFinite(ms)) return "-";
@@ -2231,6 +2312,9 @@
 
     const filtered = personnelAccounts.filter((acc) => {
       if (accountRoleFilter !== "all" && acc.role !== accountRoleFilter) return false;
+      if (accountStatusFilter === "active" && !acc.active) return false;
+      if (accountStatusFilter === "inactive" && acc.active) return false;
+      if (accountStatusFilter === "online" && !(acc.activeSessions > 0)) return false;
       if (q) {
         const meta = Data.ROLE_META[acc.role];
         const hay = `${acc.username} ${acc.role} ${meta ? meta.badge : ""}`.toLowerCase();
@@ -2240,10 +2324,13 @@
     });
 
     if (accountsCountSummary) {
-      accountsCountSummary.textContent =
+      const onlineTotal = personnelAccounts.filter((a) => a.activeSessions > 0).length;
+      const baseText =
         filtered.length === personnelAccounts.length
           ? `${personnelAccounts.length} akun`
           : `${filtered.length} dari ${personnelAccounts.length} akun`;
+      accountsCountSummary.textContent =
+        onlineTotal > 0 ? `${baseText} · ${onlineTotal} sedang login` : baseText;
     }
 
     if (filtered.length === 0) {
@@ -2259,19 +2346,47 @@
       .map((acc) => {
         const meta = Data.ROLE_META[acc.role];
         const roleLabel = meta ? meta.badge : acc.role;
+        const divisionEnabled = isDivisionActive(acc.role);
         const statusHtml = acc.active
           ? `<span class="status-badge is-done">Aktif</span>`
           : `<span class="status-badge is-inactive">Nonaktif</span>`;
+        const sessionPillHtml =
+          acc.activeSessions > 0
+            ? `<span class="account-session-pill is-online"><span class="live-dot-sm" aria-hidden="true"></span><span>${acc.activeSessions} sesi aktif</span></span>`
+            : "";
+        const divWarningHtml = !divisionEnabled
+          ? `<span class="account-div-warning" title="Divisi ini sedang dinonaktifkan pada tabel Status Akses Divisi di atas">Divisi nonaktif</span>`
+          : "";
+        const lastSeenHtml =
+          acc.activeSessions > 0 && acc.lastSeenAt
+            ? `<div class="account-last-seen">Aktif terakhir: ${Data.escapeHtml(formatAccountCreatedAt(acc.lastSeenAt))}</div>`
+            : "";
         const isBusy = busyAccountActionIds.has(acc.id);
 
         return `
-          <tr>
-            <td><span class="cell-primary">${Data.escapeHtml(acc.username)}</span></td>
-            <td><span class="cell-secondary">${Data.escapeHtml(roleLabel)}</span></td>
-            <td>${statusHtml}</td>
-            <td><span class="cell-secondary">${Data.escapeHtml(formatAccountCreatedAt(acc.createdAt))}</span></td>
+          <tr class="is-clickable" data-row-account="${acc.id}">
+            <td class="col-account-name">
+              <div class="cell-primary">${Data.escapeHtml(acc.username)}</div>
+              ${lastSeenHtml}
+            </td>
+            <td class="col-account-role" data-label="Divisi">
+              <span class="notify-unit-pill">${Data.escapeHtml(roleLabel)}</span>
+            </td>
+            <td class="col-account-status">
+              <div class="account-status-stack">
+                ${statusHtml}
+                ${sessionPillHtml}
+                ${divWarningHtml}
+              </div>
+            </td>
+            <td class="col-account-created" data-label="Terdaftar">
+              <span class="cell-secondary">${Data.escapeHtml(formatAccountCreatedAt(acc.createdAt))}</span>
+            </td>
             <td class="cell-right col-actions">
               <div class="action-group">
+                <button type="button" class="btn-secondary btn-sm" data-action="edit-account" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
+                  Atur
+                </button>
                 <button type="button" class="btn-secondary btn-sm" data-action="toggle-account" data-account-id="${acc.id}" ${isBusy ? "disabled" : ""}>
                   ${acc.active ? "Nonaktifkan" : "Aktifkan"}
                 </button>
@@ -2311,10 +2426,21 @@
           const meta = Data.ROLE_META[u.role];
           const roleLabel = meta ? meta.badge : u.role;
           const roleScope = meta ? meta.subtext : "-";
-          const countInRole =
-            u.role === "admin"
-              ? "Akun Admin"
-              : `${personnelAccounts.filter((a) => a.role === u.role).length} akun`;
+          let accountCountHtml = `<span class="cell-secondary">Akun Admin</span>`;
+          if (u.role !== "admin") {
+            const roleAccounts = personnelAccounts.filter((a) => a.role === u.role);
+            const onlineInRole = roleAccounts.filter((a) => a.activeSessions > 0).length;
+            const onlineBadge =
+              onlineInRole > 0
+                ? `<span class="account-count-online"><span class="live-dot-sm" aria-hidden="true"></span>${onlineInRole} online</span>`
+                : "";
+            accountCountHtml = `
+              <button type="button" class="account-count-link" data-action="filter-accounts-by-role" data-role="${Data.escapeHtml(u.role)}" title="Filter daftar personel untuk divisi ${Data.escapeHtml(roleLabel)}">
+                <span>${roleAccounts.length} akun</span>
+                ${onlineBadge}
+              </button>
+            `;
+          }
           const statusHtml = u.active
             ? `<span class="status-badge is-done">Aktif</span>`
             : `<span class="status-badge is-inactive">Nonaktif</span>`;
@@ -2325,7 +2451,7 @@
                 <span class="cell-primary">${Data.escapeHtml(roleLabel)}</span>
               </td>
               <td class="col-scope"><span class="cell-secondary">${Data.escapeHtml(roleScope)}</span></td>
-              <td><span class="cell-secondary">${Data.escapeHtml(countInRole)}</span></td>
+              <td class="col-role-accounts" data-label="Akun">${accountCountHtml}</td>
               <td class="col-status">${statusHtml}</td>
               <td class="cell-right col-actions">
                 <button type="button" class="btn-secondary btn-sm" data-action="edit-user" data-id="${u.id}">Atur</button>
@@ -4189,6 +4315,14 @@
     try {
       await Data.updateRoleActive(target.role, nextActive);
       target.active = nextActive;
+      if (currentRole === "admin" && typeof Data.fetchAccounts === "function") {
+        try {
+          personnelAccounts = await Data.fetchAccounts();
+          accountsLastLoadedAt = Date.now();
+        } catch (_) {
+          // Ignore transient refresh error; role status already saved
+        }
+      }
       closeModalUser();
       renderAll();
       showToast(
@@ -4202,6 +4336,304 @@
     } finally {
       isSavingRole = false;
       if (btnSaveRole) btnSaveRole.disabled = false;
+    }
+  }
+
+  // ==========================================================================
+  // Modals: Admin Personnel Account Edit, Force Logout & Delete Confirmation
+  // ==========================================================================
+  function setEditAccountError(message) {
+    if (!editAccountError) return;
+    const text = String(message || "").trim();
+    if (!text) {
+      editAccountError.hidden = true;
+      editAccountError.textContent = "";
+    } else {
+      editAccountError.textContent = text;
+      editAccountError.hidden = false;
+    }
+  }
+
+  function syncEditAccountDivisionWarning() {
+    if (!editAccountDivisionWarning || !inpEditAccountRole) return;
+    const selectedRole = inpEditAccountRole.value;
+    if (!selectedRole || isDivisionActive(selectedRole)) {
+      editAccountDivisionWarning.hidden = true;
+      editAccountDivisionWarning.innerHTML = "";
+      return;
+    }
+    const roleLabel =
+      (Data.ROLE_META[selectedRole] && Data.ROLE_META[selectedRole].badge) || selectedRole;
+    editAccountDivisionWarning.innerHTML = `
+      <div class="inline-alert-title">Divisi ${Data.escapeHtml(roleLabel)} sedang nonaktif</div>
+      <div>Personel di divisi ini belum dapat masuk ke sistem sampai status akses divisinya diaktifkan kembali.</div>
+    `;
+    editAccountDivisionWarning.hidden = false;
+  }
+
+  function renderEditAccountContext(acc) {
+    if (!acc) return;
+    const roleLabel = (Data.ROLE_META[acc.role] && Data.ROLE_META[acc.role].badge) || acc.role;
+    const sessionLine =
+      acc.activeSessions > 0
+        ? `Sedang login (${acc.activeSessions} sesi aktif${
+            acc.lastSeenAt ? ` · terakhir ${formatAccountCreatedAt(acc.lastSeenAt)}` : ""
+          })`
+        : "Tidak ada sesi aktif saat ini";
+
+    if (editAccountContext) {
+      editAccountContext.innerHTML = `
+        <div><strong>${Data.escapeHtml(acc.username)}</strong> · ${Data.escapeHtml(roleLabel)}</div>
+        <div class="cell-secondary">Terdaftar ${Data.escapeHtml(formatAccountCreatedAt(acc.createdAt))} · ${Data.escapeHtml(sessionLine)}</div>
+      `;
+    }
+
+    if (btnEditAccountForceLogout) {
+      const hasSessions = acc.activeSessions > 0;
+      btnEditAccountForceLogout.hidden = !hasSessions;
+      btnEditAccountForceLogout.disabled = isForcingAccountLogout || !hasSessions;
+      btnEditAccountForceLogout.textContent = hasSessions
+        ? `Keluarkan Sesi (${acc.activeSessions})`
+        : "Keluarkan Sesi";
+    }
+  }
+
+  function openModalEditAccount(accountId) {
+    if (currentRole !== "admin" || !modalEditAccount) return;
+    const numericId = Number(accountId);
+    const acc = personnelAccounts.find((a) => a.id === numericId);
+    if (!acc) return;
+
+    if (editAccountId) editAccountId.value = String(acc.id);
+    if (inpEditAccountUsername) inpEditAccountUsername.value = acc.username || "";
+    if (inpEditAccountRole) inpEditAccountRole.value = acc.role || "petugas";
+    if (inpEditAccountActive) inpEditAccountActive.value = acc.active ? "true" : "false";
+    setEditAccountError("");
+    renderEditAccountContext(acc);
+    syncEditAccountDivisionWarning();
+
+    modalEditAccount.hidden = false;
+    syncBodyScrollLock();
+    if (inpEditAccountUsername) {
+      inpEditAccountUsername.focus();
+      inpEditAccountUsername.select();
+    }
+  }
+
+  function closeModalEditAccount() {
+    if (!modalEditAccount) return;
+    modalEditAccount.hidden = true;
+    if (editAccountId) editAccountId.value = "";
+    setEditAccountError("");
+    syncBodyScrollLock();
+  }
+
+  async function handleSaveEditAccount(event) {
+    event.preventDefault();
+    if (currentRole !== "admin" || isSavingAccountEdit || !editAccountId) return;
+
+    const accId = Number(editAccountId.value);
+    const existing = personnelAccounts.find((a) => a.id === accId);
+    if (!existing) {
+      closeModalEditAccount();
+      return;
+    }
+
+    const rawName = inpEditAccountUsername ? inpEditAccountUsername.value : "";
+    const check = Data.validateUsername
+      ? Data.validateUsername(rawName)
+      : { ok: rawName.trim().length >= 2, value: rawName.trim(), message: "Nama minimal 2 karakter." };
+    if (!check.ok) {
+      setEditAccountError(check.message);
+      if (inpEditAccountUsername) inpEditAccountUsername.focus();
+      return;
+    }
+
+    const nextRole = inpEditAccountRole ? inpEditAccountRole.value : existing.role;
+    const allowedRoles = ["petugas", "kabid", "sekretaris", "kadin"];
+    if (!allowedRoles.includes(nextRole)) {
+      setEditAccountError("Pilih divisi yang valid (bukan Admin).");
+      return;
+    }
+
+    const nextActive = inpEditAccountActive ? inpEditAccountActive.value === "true" : existing.active;
+    const noChanges =
+      check.value === existing.username &&
+      nextRole === existing.role &&
+      nextActive === existing.active;
+
+    if (noChanges) {
+      closeModalEditAccount();
+      showToast("Tidak ada perubahan pada akun personel.", "info");
+      return;
+    }
+
+    setEditAccountError("");
+    isSavingAccountEdit = true;
+    const origText = btnSaveEditAccount ? btnSaveEditAccount.textContent : "";
+    if (btnSaveEditAccount) {
+      btnSaveEditAccount.disabled = true;
+      btnSaveEditAccount.textContent = "Menyimpan...";
+    }
+
+    try {
+      const result = await Data.updateAccountRemote(accId, {
+        username: check.value,
+        role: nextRole,
+        active: nextActive
+      });
+      const updated = result && result.account ? result.account : null;
+      const idx = personnelAccounts.findIndex((a) => a.id === accId);
+      if (idx !== -1 && updated) {
+        personnelAccounts[idx] = updated;
+      }
+
+      closeModalEditAccount();
+      renderSidebarAndTopbar();
+      renderUsersPage();
+
+      const roleLabel =
+        (Data.ROLE_META[nextRole] && Data.ROLE_META[nextRole].badge) || nextRole;
+      const parts = [];
+      if (result.roleChanged) {
+        parts.push(`dipindahkan ke ${roleLabel}`);
+      }
+      if (nextActive !== existing.active) {
+        parts.push(nextActive ? "diaktifkan" : "dinonaktifkan");
+      }
+      if (result.sessionsRevoked > 0) {
+        parts.push(`${result.sessionsRevoked} sesi aktif dikeluarkan`);
+      }
+      const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
+      showToast(`Akun "${updated ? updated.username : check.value}" berhasil diperbarui${suffix}.`, "success");
+    } catch (err) {
+      const msg = (err && err.message) || "Gagal memperbarui akun personel.";
+      setEditAccountError(msg);
+      showToast(msg, "error");
+    } finally {
+      isSavingAccountEdit = false;
+      if (btnSaveEditAccount) {
+        btnSaveEditAccount.disabled = false;
+        btnSaveEditAccount.textContent = origText;
+      }
+    }
+  }
+
+  async function handleForceLogoutAccount() {
+    if (currentRole !== "admin" || isForcingAccountLogout || !editAccountId) return;
+    const accId = Number(editAccountId.value);
+    const existing = personnelAccounts.find((a) => a.id === accId);
+    if (!existing) return;
+
+    isForcingAccountLogout = true;
+    setEditAccountError("");
+    if (btnEditAccountForceLogout) {
+      btnEditAccountForceLogout.disabled = true;
+      btnEditAccountForceLogout.textContent = "Mengeluarkan...";
+    }
+
+    try {
+      const result = await Data.forceLogoutAccountRemote(accId);
+      const updated = result && result.account ? result.account : null;
+      const idx = personnelAccounts.findIndex((a) => a.id === accId);
+      if (idx !== -1 && updated) {
+        personnelAccounts[idx] = updated;
+      }
+      renderEditAccountContext(updated || existing);
+      renderUsersPage();
+
+      if (result.revokedCount > 0) {
+        showToast(
+          `${result.revokedCount} sesi aktif untuk "${existing.username}" berhasil dikeluarkan.`,
+          "success"
+        );
+      } else {
+        showToast(`Tidak ada sesi aktif untuk "${existing.username}".`, "info");
+      }
+    } catch (err) {
+      const msg = (err && err.message) || "Gagal mengeluarkan sesi aktif akun.";
+      setEditAccountError(msg);
+      showToast(msg, "error");
+    } finally {
+      isForcingAccountLogout = false;
+      const latest = personnelAccounts.find((a) => a.id === accId);
+      if (latest) {
+        renderEditAccountContext(latest);
+      }
+    }
+  }
+
+  function openModalDeleteAccount(accountId) {
+    if (currentRole !== "admin" || !modalDeleteAccount) return;
+    const numericId = Number(accountId);
+    const acc = personnelAccounts.find((a) => a.id === numericId);
+    if (!acc) return;
+
+    const roleLabel = (Data.ROLE_META[acc.role] && Data.ROLE_META[acc.role].badge) || acc.role;
+    const statusText = acc.active ? "Aktif" : "Nonaktif";
+    const sessionText =
+      acc.activeSessions > 0 ? ` · ${acc.activeSessions} sesi sedang login` : "";
+
+    if (deleteAccountTargetId) deleteAccountTargetId.value = String(acc.id);
+    if (modalDeleteAccountContext) {
+      modalDeleteAccountContext.innerHTML = `
+        <div><strong>${Data.escapeHtml(acc.username)}</strong></div>
+        <div class="cell-secondary">Divisi ${Data.escapeHtml(roleLabel)} · Status ${Data.escapeHtml(statusText)}${Data.escapeHtml(sessionText)}</div>
+      `;
+    }
+
+    modalDeleteAccount.hidden = false;
+    syncBodyScrollLock();
+    const cancelBtn = modalDeleteAccount.querySelector('.btn-secondary[data-action="close-modal"]');
+    if (cancelBtn) cancelBtn.focus();
+  }
+
+  function closeModalDeleteAccount() {
+    if (!modalDeleteAccount) return;
+    modalDeleteAccount.hidden = true;
+    if (deleteAccountTargetId) deleteAccountTargetId.value = "";
+    syncBodyScrollLock();
+  }
+
+  async function handleConfirmDeleteAccount() {
+    if (currentRole !== "admin" || isDeletingAccount || !deleteAccountTargetId) return;
+    const accId = Number(deleteAccountTargetId.value);
+    const target = personnelAccounts.find((a) => a.id === accId);
+    if (!target) {
+      closeModalDeleteAccount();
+      return;
+    }
+
+    isDeletingAccount = true;
+    const origText = btnConfirmDeleteAccount ? btnConfirmDeleteAccount.textContent : "";
+    if (btnConfirmDeleteAccount) {
+      btnConfirmDeleteAccount.disabled = true;
+      btnConfirmDeleteAccount.textContent = "Menghapus...";
+    }
+
+    try {
+      const result = await Data.deleteAccountRemote(accId);
+      personnelAccounts = personnelAccounts.filter((a) => a.id !== accId);
+      if (modalEditAccount && !modalEditAccount.hidden && Number(editAccountId.value) === accId) {
+        closeModalEditAccount();
+      }
+      closeModalDeleteAccount();
+      renderSidebarAndTopbar();
+      renderUsersPage();
+
+      const revNote =
+        result && result.revokedCount > 0
+          ? ` (${result.revokedCount} sesi aktif dikeluarkan)`
+          : "";
+      showToast(`Akun "${target.username}" berhasil dihapus${revNote}.`, "success");
+    } catch (err) {
+      showToast((err && err.message) || "Gagal menghapus akun personel.", "error");
+    } finally {
+      isDeletingAccount = false;
+      if (btnConfirmDeleteAccount) {
+        btnConfirmDeleteAccount.disabled = false;
+        btnConfirmDeleteAccount.textContent = origText;
+      }
     }
   }
 
@@ -5672,6 +6104,47 @@
     });
   }
 
+  if (filterAccountStatusSelect) {
+    filterAccountStatusSelect.addEventListener("change", () => {
+      accountStatusFilter = filterAccountStatusSelect.value || "all";
+      renderPersonnelAccountsTable();
+    });
+  }
+
+  if (btnRefreshAccounts) {
+    btnRefreshAccounts.addEventListener("click", async () => {
+      const ok = await loadPersonnelAccounts({ silent: false });
+      if (ok) {
+        showToast("Daftar akun personel dan status sesi diperbarui.", "info");
+      }
+    });
+  }
+
+  if (formEditAccount) {
+    formEditAccount.addEventListener("submit", handleSaveEditAccount);
+  }
+
+  if (inpEditAccountRole) {
+    inpEditAccountRole.addEventListener("change", () => {
+      setEditAccountError("");
+      syncEditAccountDivisionWarning();
+    });
+  }
+
+  if (inpEditAccountUsername) {
+    inpEditAccountUsername.addEventListener("input", () => {
+      setEditAccountError("");
+    });
+  }
+
+  if (btnEditAccountForceLogout) {
+    btnEditAccountForceLogout.addEventListener("click", handleForceLogoutAccount);
+  }
+
+  if (btnConfirmDeleteAccount) {
+    btnConfirmDeleteAccount.addEventListener("click", handleConfirmDeleteAccount);
+  }
+
   if (formAddAccount) {
     formAddAccount.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -5696,9 +6169,13 @@
           personnelAccounts.unshift(created);
         }
         if (inpAccountUsername) inpAccountUsername.value = "";
+        renderSidebarAndTopbar();
         renderUsersPage();
         const roleBadge = (Data.ROLE_META[roleVal] && Data.ROLE_META[roleVal].badge) || roleVal;
-        showToast(`Akun "${created.username}" (${roleBadge}) berhasil ditambahkan.`, "success");
+        const divNote = !isDivisionActive(roleVal)
+          ? " Catatan: divisi ini sedang nonaktif."
+          : "";
+        showToast(`Akun "${created.username}" (${roleBadge}) berhasil ditambahkan.${divNote}`, "success");
       } catch (err) {
         showToast((err && err.message) || "Gagal menambahkan akun personel.", "error");
       } finally {
@@ -5712,49 +6189,46 @@
     tableAccountListEl.addEventListener("click", async (event) => {
       if (currentRole !== "admin") return;
       const btn = event.target.closest("[data-action]");
-      if (!btn) return;
-      const action = btn.dataset.action;
-      const accId = Number(btn.dataset.accountId);
-      const target = personnelAccounts.find((a) => a.id === accId);
-      if (!target || busyAccountActionIds.has(accId)) return;
+      if (btn) {
+        const action = btn.dataset.action;
+        const accId = Number(btn.dataset.accountId);
+        const target = personnelAccounts.find((a) => a.id === accId);
+        if (!target || busyAccountActionIds.has(accId)) return;
 
-      if (action === "toggle-account") {
-        busyAccountActionIds.add(accId);
-        renderPersonnelAccountsTable();
-        try {
-          const updated = await Data.updateAccountRemote(accId, { active: !target.active });
-          const idx = personnelAccounts.findIndex((a) => a.id === accId);
-          if (idx !== -1 && updated) personnelAccounts[idx] = updated;
-          renderUsersPage();
-          showToast(
-            `Akun "${target.username}" sekarang ${updated.active ? "Aktif" : "Nonaktif"}.`,
-            "success"
-          );
-        } catch (err) {
-          showToast((err && err.message) || "Gagal mengubah status akun.", "error");
-        } finally {
-          busyAccountActionIds.delete(accId);
+        if (action === "edit-account") {
+          openModalEditAccount(accId);
+        } else if (action === "toggle-account") {
+          busyAccountActionIds.add(accId);
           renderPersonnelAccountsTable();
+          try {
+            const result = await Data.updateAccountRemote(accId, { active: !target.active });
+            const updated = result && result.account ? result.account : null;
+            const idx = personnelAccounts.findIndex((a) => a.id === accId);
+            if (idx !== -1 && updated) personnelAccounts[idx] = updated;
+            renderUsersPage();
+            const revNote =
+              result && result.sessionsRevoked > 0
+                ? ` (${result.sessionsRevoked} sesi aktif dikeluarkan)`
+                : "";
+            showToast(
+              `Akun "${target.username}" sekarang ${updated && updated.active ? "Aktif" : "Nonaktif"}${revNote}.`,
+              "success"
+            );
+          } catch (err) {
+            showToast((err && err.message) || "Gagal mengubah status akun.", "error");
+          } finally {
+            busyAccountActionIds.delete(accId);
+            renderPersonnelAccountsTable();
+          }
+        } else if (action === "delete-account") {
+          openModalDeleteAccount(accId);
         }
-      } else if (action === "delete-account") {
-        const roleBadge = (Data.ROLE_META[target.role] && Data.ROLE_META[target.role].badge) || target.role;
-        const ok = window.confirm(
-          `Hapus akun "${target.username}" dari divisi ${roleBadge}? Sesi aktif akun ini akan langsung dikeluarkan.`
-        );
-        if (!ok) return;
-        busyAccountActionIds.add(accId);
-        renderPersonnelAccountsTable();
-        try {
-          await Data.deleteAccountRemote(accId);
-          personnelAccounts = personnelAccounts.filter((a) => a.id !== accId);
-          renderUsersPage();
-          showToast(`Akun "${target.username}" berhasil dihapus.`, "success");
-        } catch (err) {
-          showToast((err && err.message) || "Gagal menghapus akun.", "error");
-        } finally {
-          busyAccountActionIds.delete(accId);
-          renderPersonnelAccountsTable();
-        }
+        return;
+      }
+
+      const accRow = event.target.closest("tr[data-row-account]");
+      if (accRow && !event.target.closest("button")) {
+        openModalEditAccount(Number(accRow.dataset.rowAccount));
       }
     });
   }
@@ -6185,6 +6659,16 @@
         }
       } else if (action === "edit-user") {
         openModalUser(parseInt(actionEl.dataset.id, 10));
+      } else if (action === "filter-accounts-by-role") {
+        const targetRole = actionEl.dataset.role || "all";
+        accountRoleFilter = targetRole;
+        accountStatusFilter = "all";
+        if (filterAccountRoleSelect) filterAccountRoleSelect.value = accountRoleFilter;
+        if (filterAccountStatusSelect) filterAccountStatusSelect.value = "all";
+        renderPersonnelAccountsTable();
+        if (accountsPanel && typeof accountsPanel.scrollIntoView === "function") {
+          accountsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       } else if (action === "toggle-notify-email") {
         handleToggleNotifyEmail(actionEl.dataset.id);
       } else if (action === "test-notify-email") {
@@ -6230,6 +6714,14 @@
       } else if (action === "close-drawer") {
         closeDetailDrawer();
       } else if (action === "close-modal") {
+        if (modalDeleteAccount && !modalDeleteAccount.hidden) {
+          closeModalDeleteAccount();
+          return;
+        }
+        if (modalEditAccount && !modalEditAccount.hidden) {
+          closeModalEditAccount();
+          return;
+        }
         if (modalDeleteNotifyEmail && !modalDeleteNotifyEmail.hidden) {
           closeModalDeleteNotifyEmail();
           return;
@@ -6255,6 +6747,8 @@
         closeModalUser();
         closeModalCitizenDetail();
         closeModalDeleteNotifyEmail();
+        closeModalEditAccount();
+        closeModalDeleteAccount();
       }
       return;
     }
@@ -6299,6 +6793,10 @@
       closeModalDeleteDevice();
     } else if (event.target === modalDeviceDetail) {
       closeModalDeviceDetail();
+    } else if (event.target === modalDeleteAccount) {
+      closeModalDeleteAccount();
+    } else if (event.target === modalEditAccount) {
+      closeModalEditAccount();
     }
   });
 
@@ -6395,6 +6893,8 @@
       closeModalDeleteNotifyEmail();
       closeModalDeleteDevice();
       closeModalDeviceDetail();
+      closeModalDeleteAccount();
+      closeModalEditAccount();
       closeAttachmentPreview();
       closeDetailDrawer();
       openUnreadShortcut({ preferGlobalIfEmpty: true });
@@ -6403,6 +6903,10 @@
     if (event.key === "Escape") {
       if (modalAttachmentPreview && !modalAttachmentPreview.hidden) {
         closeAttachmentPreview();
+      } else if (modalDeleteAccount && !modalDeleteAccount.hidden) {
+        closeModalDeleteAccount();
+      } else if (modalEditAccount && !modalEditAccount.hidden) {
+        closeModalEditAccount();
       } else if (modalDeleteDevice && !modalDeleteDevice.hidden) {
         closeModalDeleteDevice();
       } else if (modalDeviceDetail && !modalDeviceDetail.hidden) {
@@ -6477,6 +6981,7 @@
       }
       if (currentRole === "admin" && Array.isArray(remoteAccounts)) {
         personnelAccounts = remoteAccounts;
+        accountsLastLoadedAt = Date.now();
       }
       lastSyncedAt = Date.now();
 
@@ -6541,7 +7046,7 @@
     });
   }
 
-  // Quiet background refresh for Admin device monitor (no toasts/flicker)
+  // Quiet background refresh for Admin device monitor & personnel accounts (no toasts/flicker)
   if (currentRole === "admin") {
     setInterval(() => {
       if (document.hidden) return;
@@ -6550,6 +7055,9 @@
         loadDeviceActivities({ silent: true });
       } else if (currentPage !== "devices" && elapsed >= 60000) {
         loadDeviceActivities({ silent: true });
+      }
+      if (currentPage === "users" && Date.now() - accountsLastLoadedAt >= 18000) {
+        loadPersonnelAccounts({ silent: true });
       }
     }, 20000);
   }

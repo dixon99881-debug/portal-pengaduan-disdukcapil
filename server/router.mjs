@@ -1168,8 +1168,22 @@ export function createApiRouter({ db, config }) {
     }
 
     // ----------------------------------------------------------------------
-    // 6B. Personnel Accounts Management (Admin-only CRUD)
+    // 6B. Personnel Accounts Management (Admin-only Full CRUD & Session Control)
     // ----------------------------------------------------------------------
+    const fetchUserAccountWithSessionStats = (accountId) => {
+      const nowIso = new Date().toISOString();
+      return db
+        .prepare(
+          `SELECT
+            u.id, u.role, u.username, u.active, u.created_at, u.updated_at,
+            (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions,
+            (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_seen_at
+           FROM portal_users u
+           WHERE u.id = ?`
+        )
+        .get(nowIso, nowIso, accountId);
+    };
+
     if (pathname === "/api/users" && method === "GET") {
       const check = requireAuth(request);
       if (!check.ok) return check.response;
@@ -1179,11 +1193,17 @@ export function createApiRouter({ db, config }) {
           403
         );
       }
+      const nowIso = new Date().toISOString();
       const rows = db
         .prepare(
-          "SELECT id, role, username, active, created_at, updated_at FROM portal_users ORDER BY created_at DESC, id DESC"
+          `SELECT
+            u.id, u.role, u.username, u.active, u.created_at, u.updated_at,
+            (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS active_sessions,
+            (SELECT MAX(s.last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_seen_at
+           FROM portal_users u
+           ORDER BY u.created_at DESC, u.id DESC`
         )
-        .all();
+        .all(nowIso, nowIso);
       return jsonResponse({ ok: true, data: rows.map(mapUserAccountRow) });
     }
 
@@ -1233,10 +1253,40 @@ export function createApiRouter({ db, config }) {
            VALUES (?, ?, ?, 1, ?, ?)`
         )
         .run(roleKey, nameCheck.username, nameCheck.usernameKey, nowIso, nowIso);
-      const created = db
-        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
-        .get(Number(info.lastInsertRowid));
+      const created = fetchUserAccountWithSessionStats(Number(info.lastInsertRowid));
       return jsonResponse({ ok: true, data: mapUserAccountRow(created) }, 201);
+    }
+
+    if (pathname.startsWith("/api/users/") && pathname.endsWith("/logout") && method === "POST") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+      if (check.auth.role !== "admin") {
+        return jsonResponse(
+          { ok: false, reason: "forbidden", message: "Hanya Administrator yang dapat mengeluarkan sesi akun." },
+          403
+        );
+      }
+      const idStr = decodeURIComponent(
+        pathname.slice("/api/users/".length, -"/logout".length)
+      ).trim();
+      if (!/^\d+$/.test(idStr)) {
+        return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
+      }
+      const numericId = Number.parseInt(idStr, 10);
+      if (!Number.isFinite(numericId) || numericId <= 0) {
+        return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
+      }
+      const existing = db.prepare("SELECT id, username FROM portal_users WHERE id = ?").get(numericId);
+      if (!existing) {
+        return jsonResponse({ ok: false, reason: "not_found", message: "Akun tidak ditemukan." }, 404);
+      }
+      const info = db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+      const updated = fetchUserAccountWithSessionStats(numericId);
+      return jsonResponse({
+        ok: true,
+        revokedCount: Number(info.changes || 0),
+        data: mapUserAccountRow(updated)
+      });
     }
 
     if (pathname.startsWith("/api/users/") && (method === "PATCH" || method === "DELETE")) {
@@ -1248,10 +1298,11 @@ export function createApiRouter({ db, config }) {
           403
         );
       }
-      const numericId = Number.parseInt(
-        decodeURIComponent(pathname.slice("/api/users/".length)),
-        10
-      );
+      const idStr = decodeURIComponent(pathname.slice("/api/users/".length)).trim();
+      if (!/^\d+$/.test(idStr)) {
+        return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
+      }
+      const numericId = Number.parseInt(idStr, 10);
       if (!Number.isFinite(numericId) || numericId <= 0) {
         return jsonResponse({ ok: false, message: "ID akun tidak valid." }, 400);
       }
@@ -1263,9 +1314,9 @@ export function createApiRouter({ db, config }) {
       }
 
       if (method === "DELETE") {
-        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+        const revInfo = db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
         db.prepare("DELETE FROM portal_users WHERE id = ?").run(numericId);
-        return jsonResponse({ ok: true });
+        return jsonResponse({ ok: true, revokedCount: Number(revInfo.changes || 0) });
       }
 
       const parsed = await readJsonBody(request);
@@ -1274,8 +1325,24 @@ export function createApiRouter({ db, config }) {
       const nowIso = new Date().toISOString();
       const nextActive =
         parsed.data.active !== undefined ? Boolean(parsed.data.active) : Boolean(existing.active);
+      let nextRole = existing.role;
       let nextUsername = existing.username;
       let nextUsernameKey = existing.username_key;
+
+      if (parsed.data.role !== undefined) {
+        const candidateRole = normalizeRoleKey(parsed.data.role);
+        if (!SIGNUP_ROLES.has(candidateRole)) {
+          return jsonResponse(
+            {
+              ok: false,
+              reason: "invalid_role",
+              message: "Divisi tujuan tidak valid (peran Admin tidak dapat diatur dari daftar personel)."
+            },
+            400
+          );
+        }
+        nextRole = candidateRole;
+      }
 
       if (parsed.data.username !== undefined) {
         const nameCheck = validateAccountUsername(parsed.data.username);
@@ -1285,37 +1352,46 @@ export function createApiRouter({ db, config }) {
             400
           );
         }
-        const conflict = db
-          .prepare("SELECT id FROM portal_users WHERE role = ? AND username_key = ? AND id != ?")
-          .get(existing.role, nameCheck.usernameKey, numericId);
-        if (conflict) {
-          return jsonResponse(
-            {
-              ok: false,
-              reason: "username_exists",
-              message: `Nama "${nameCheck.username}" sudah digunakan pada divisi ${ROLE_META[existing.role].badge}.`
-            },
-            409
-          );
-        }
         nextUsername = nameCheck.username;
         nextUsernameKey = nameCheck.usernameKey;
       }
 
-      db.prepare(
-        "UPDATE portal_users SET username = ?, username_key = ?, active = ?, updated_at = ? WHERE id = ?"
-      ).run(nextUsername, nextUsernameKey, nextActive ? 1 : 0, nowIso, numericId);
+      // Check uniqueness across target (nextRole, nextUsernameKey)
+      const conflict = db
+        .prepare("SELECT id, username FROM portal_users WHERE role = ? AND username_key = ? AND id != ?")
+        .get(nextRole, nextUsernameKey, numericId);
+      if (conflict) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "username_exists",
+            message: `Nama "${conflict.username}" sudah terdaftar pada divisi ${ROLE_META[nextRole].badge}.`
+          },
+          409
+        );
+      }
 
-      if (!nextActive) {
-        db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+      db.prepare(
+        "UPDATE portal_users SET role = ?, username = ?, username_key = ?, active = ?, updated_at = ? WHERE id = ?"
+      ).run(nextRole, nextUsername, nextUsernameKey, nextActive ? 1 : 0, nowIso, numericId);
+
+      const roleChanged = nextRole !== existing.role;
+      let sessionsRevoked = 0;
+      if (!nextActive || roleChanged) {
+        // Immediately revoke active sessions whenever deactivated OR moved to another division
+        const rev = db.prepare("DELETE FROM sessions WHERE user_id = ?").run(numericId);
+        sessionsRevoked = Number(rev.changes || 0);
       } else if (nextUsername !== existing.username) {
         db.prepare("UPDATE sessions SET display_name = ? WHERE user_id = ?").run(nextUsername, numericId);
       }
 
-      const updated = db
-        .prepare("SELECT id, role, username, active, created_at, updated_at FROM portal_users WHERE id = ?")
-        .get(numericId);
-      return jsonResponse({ ok: true, data: mapUserAccountRow(updated) });
+      const updated = fetchUserAccountWithSessionStats(numericId);
+      return jsonResponse({
+        ok: true,
+        roleChanged,
+        sessionsRevoked,
+        data: mapUserAccountRow(updated)
+      });
     }
 
     // ----------------------------------------------------------------------
