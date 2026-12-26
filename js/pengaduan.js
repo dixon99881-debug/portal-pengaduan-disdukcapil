@@ -1874,7 +1874,7 @@
         const related = getComplaintsByNik(c.nik);
         const ticketCellHtml =
           related.length > 0
-            ? `<button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(c.nik)}">${related.length} tiket &rarr;</button>`
+            ? `<button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(c.nik)}">${related.length} tiket</button>`
             : `<span class="cell-secondary cell-muted-note">Belum ada tiket</span>`;
 
         return `
@@ -2286,7 +2286,7 @@
       <div class="nik-history-section">
         <div class="nik-history-row">
           <span>Riwayat: <strong>${history.length}</strong> pengaduan${Data.escapeHtml(breakdownText)}</span>
-          <button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(nik)}">Lihat semua &rarr;</button>
+          <button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(nik)}">Lihat semua</button>
         </div>
         <div class="nik-history-tickets">${recentTicketsHtml}</div>
       </div>
@@ -2714,7 +2714,7 @@
           ? complaints.filter((c) => Data.normalizeNik(c.nik) === normalizedNik).length
           : 0;
       if (totalByNik > 1) {
-        drawerPelaporHistoryBtn.textContent = `Lihat semua ${totalByNik} pengaduan NIK ini →`;
+        drawerPelaporHistoryBtn.textContent = `Lihat semua ${totalByNik} pengaduan NIK ini`;
         drawerPelaporHistoryBtn.dataset.action = "filter-nik";
         drawerPelaporHistoryBtn.dataset.nik = normalizedNik;
         drawerPelaporHistoryBtn.hidden = false;
