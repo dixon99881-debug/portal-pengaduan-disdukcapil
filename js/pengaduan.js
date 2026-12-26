@@ -5471,7 +5471,14 @@
       return;
     }
     notifyServiceBanner.classList.remove("is-info", "is-warning", "is-success", "is-danger");
-    if (emailServiceStatus.configured) {
+    if (emailServiceStatus.configured && emailServiceStatus.freeDomainRelayWarning) {
+      notifyServiceBanner.classList.add("is-warning");
+      notifyServiceBanner.innerHTML = `
+        <div class="inline-alert-title">Email Aktif (${Data.escapeHtml(emailServiceStatus.providerLabel || "Relay")}) — Rawan Masuk Spam</div>
+        <div>Pengirim <code>${Data.escapeHtml(emailServiceStatus.fromEmail || "@gmail.com")}</code> dikirim lewat ${Data.escapeHtml(emailServiceStatus.providerLabel || "relay pihak ketiga")} sehingga gagal verifikasi DMARC Gmail dan sering masuk folder <strong>Spam</strong>. Solusi terbaik: ganti konfigurasi di <code>.env.local</code> memakai <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code> (Gmail SMTP resmi) agar email langsung masuk Kotak Masuk Utama.</div>
+      `;
+      notifyServiceBanner.hidden = false;
+    } else if (emailServiceStatus.configured) {
       notifyServiceBanner.classList.add("is-success");
       notifyServiceBanner.innerHTML = `
         <div class="inline-alert-title">Layanan Pengirim Email Aktif (${Data.escapeHtml(emailServiceStatus.providerLabel || "SMTP")})</div>

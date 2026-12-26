@@ -452,13 +452,29 @@ function sanitizeScreenInfo(raw) {
 // ==========================================================================
 // Email Templates (Same Professional Copy as Original)
 // ==========================================================================
+function isLocalOrIpHostname(hostname) {
+  const h = String(hostname || "").trim().toLowerCase();
+  if (!h || h === "localhost" || h.endsWith(".local")) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true;
+  if (h.includes(":")) return true;
+  return false;
+}
+
 function resolvePortalBaseUrl(request) {
+  // Only embed clickable URLs in outbound email when an explicit public HTTPS APP_BASE_URL is set.
+  // Embedding http://localhost:3000 or http://10.x.x.x:3000 raw IP links triggers Gmail/Outlook spam filters.
   const explicit = String(process.env.APP_BASE_URL || "").trim().replace(/\/+$/, "");
-  if (explicit && /^https?:\/\//i.test(explicit)) return explicit;
-  const origin = String(request.headers.get("origin") || "").trim().replace(/\/+$/, "");
-  if (origin && /^https?:\/\//i.test(origin)) return origin;
-  const host = String(request.headers.get("host") || "").trim();
-  return host ? `http://${host}` : "";
+  if (explicit && /^https:\/\//i.test(explicit)) {
+    try {
+      const parsed = new URL(explicit);
+      if (!isLocalOrIpHostname(parsed.hostname)) {
+        return explicit;
+      }
+    } catch (_) {
+      return "";
+    }
+  }
+  return "";
 }
 
 function buildTicketEmailContent({ complaint, unitMeta, eventType, actionNote, portalUrl }) {
@@ -477,8 +493,7 @@ function buildTicketEmailContent({ complaint, unitMeta, eventType, actionNote, p
 
   const subject = `[${ticketId}] ${copy.subjectPrefix} — Unit ${unitMeta.label}`;
   const textLines = [
-    "SISTEM PENGADUAN DISDUKCAPIL KOTA PONTIANAK",
-    copy.badge,
+    "Sistem Pengaduan Disdukcapil Kota Pontianak",
     "",
     `Yth. Unit ${unitMeta.label},`,
     copy.headline,
@@ -494,9 +509,18 @@ function buildTicketEmailContent({ complaint, unitMeta, eventType, actionNote, p
     detailSnippet
   ];
   if (noteSnippet) textLines.push("", "Catatan Tambahan:", noteSnippet);
-  if (dashboardUrl) textLines.push("", `Buka Portal Pengaduan: ${dashboardUrl}`);
+  if (dashboardUrl) {
+    textLines.push("", `Buka Portal Pengaduan: ${dashboardUrl}`);
+  } else {
+    textLines.push("", "Silakan buka Portal Pengaduan melalui browser komputer kantor untuk menindaklanjuti tiket ini.");
+  }
+  textLines.push(
+    "",
+    "--",
+    "Email ini dikirim secara otomatis karena alamat email Anda terdaftar sebagai penerima notifikasi Portal Pengaduan Disdukcapil Kota Pontianak."
+  );
 
-  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:20px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;text-transform:uppercase;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:18px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;color:${copy.badgeColor};background:${copy.badgeBg};">${escapeHtml(copy.badge)}</span><h2 style="margin:14px 0 6px;font-size:16px;">Yth. Unit ${escapeHtml(unitMeta.label)}</h2><p style="margin:0 0 18px;font-size:14px;color:#334155;">${escapeHtml(copy.headline)}</p><p><strong>Nomor Tiket:</strong> ${escapeHtml(ticketId)}<br/><strong>Kategori:</strong> ${escapeHtml(kategori)}<br/><strong>Pelapor:</strong> ${escapeHtml(pelapor)}<br/><strong>Status:</strong> ${escapeHtml(status)}<br/><strong>Waktu:</strong> ${escapeHtml(waktuLapor)}</p><div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;white-space:pre-line;">${escapeHtml(detailSnippet)}</div>${noteSnippet ? `<div style="margin-top:12px;padding:12px 14px;background:#f8fafc;border-left:3px solid ${copy.badgeColor};white-space:pre-line;">${escapeHtml(noteSnippet)}</div>` : ""}</div></div></body></html>`;
+  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:18px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:17px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;color:${copy.badgeColor};background:${copy.badgeBg};">${escapeHtml(copy.subjectPrefix)}</span><h2 style="margin:14px 0 6px;font-size:16px;">Yth. Unit ${escapeHtml(unitMeta.label)}</h2><p style="margin:0 0 16px;font-size:14px;color:#334155;">${escapeHtml(copy.headline)}</p><p style="font-size:14px;line-height:1.6;"><strong>Nomor Tiket:</strong> ${escapeHtml(ticketId)}<br/><strong>Kategori:</strong> ${escapeHtml(kategori)}<br/><strong>Pelapor:</strong> ${escapeHtml(pelapor)}<br/><strong>Status:</strong> ${escapeHtml(status)}<br/><strong>Waktu:</strong> ${escapeHtml(waktuLapor)}</p><div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;font-size:14px;white-space:pre-line;">${escapeHtml(detailSnippet)}</div>${noteSnippet ? `<div style="margin-top:12px;padding:12px 14px;background:#f8fafc;border-left:3px solid ${copy.badgeColor};font-size:14px;white-space:pre-line;">${escapeHtml(noteSnippet)}</div>` : ""}<p style="margin:16px 0 0;font-size:13px;color:#475569;">${dashboardUrl ? `Buka Portal Pengaduan: <a href="${escapeHtml(dashboardUrl)}" style="color:#2563eb;">${escapeHtml(dashboardUrl)}</a>` : "Silakan buka Portal Pengaduan melalui browser komputer kantor untuk menindaklanjuti tiket ini."}</p><hr style="margin:20px 0 12px;border:none;border-top:1px solid #e2e8f0;"/><p style="margin:0;font-size:12px;color:#64748b;">Email ini dikirim otomatis karena alamat Anda terdaftar sebagai penerima notifikasi Portal Pengaduan Disdukcapil Kota Pontianak.</p></div></div></body></html>`;
 
   return { subject, text: textLines.join("\n"), html };
 }
@@ -512,17 +536,26 @@ function buildTestEmailContent({ recipientRow, unitMeta, portalUrl }) {
     timeStyle: "short"
   });
   const dashboardUrl = portalUrl ? `${portalUrl}/pengaduan.html` : "";
-  const subject = `[Tes Notifikasi] Portal Pengaduan — Unit ${unitMeta.label}`;
+  const unitPurpose =
+    unitMeta.key === "admin"
+      ? "notifikasi permintaan bantuan Lupa Akun (Unit Admin)"
+      : `notifikasi tiket pengaduan unit ${unitMeta.label}`;
+  const subject = `Konfirmasi Notifikasi Portal Pengaduan — Unit ${unitMeta.label}`;
   const text = [
-    "SISTEM PENGADUAN DISDUKCAPIL KOTA PONTIANAK",
-    "TES NOTIFIKASI EMAIL",
+    "Sistem Pengaduan Disdukcapil Kota Pontianak",
     "",
     `Yth. ${greetingName},`,
-    `Alamat email ${recipientRow.email} berhasil terhubung dengan notifikasi unit ${unitMeta.label}.`,
+    `Alamat email ${recipientRow.email} telah berhasil terhubung dengan ${unitPurpose}.`,
+    "",
     `Waktu Pengiriman : ${sentAt} WIB`,
-    ...(dashboardUrl ? [`Portal Pengaduan : ${dashboardUrl}`] : [])
+    ...(dashboardUrl
+      ? [`Portal Pengaduan : ${dashboardUrl}`]
+      : ["Akses Portal     : Melalui browser komputer kantor pada jaringan lokal."]),
+    "",
+    "--",
+    "Email ini dikirim sebagai uji koneksi notifikasi Portal Pengaduan Disdukcapil Kota Pontianak."
   ].join("\n");
-  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="font-family:sans-serif;padding:20px;"><h2>Yth. ${escapeHtml(greetingName)}</h2><p>Alamat email <strong>${escapeHtml(recipientRow.email)}</strong> telah aktif untuk unit <strong>${escapeHtml(unitMeta.label)}</strong>.</p><p>Waktu kirim: ${escapeHtml(sentAt)} WIB</p></body></html>`;
+  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:18px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:17px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><h2 style="margin:0 0 10px;font-size:16px;">Yth. ${escapeHtml(greetingName)}</h2><p style="margin:0 0 14px;font-size:14px;color:#334155;line-height:1.6;">Alamat email <strong>${escapeHtml(recipientRow.email)}</strong> telah berhasil terhubung dengan ${escapeHtml(unitPurpose)}.</p><div style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:14px;"><strong>Waktu Pengiriman:</strong> ${escapeHtml(sentAt)} WIB</div><hr style="margin:20px 0 12px;border:none;border-top:1px solid #e2e8f0;"/><p style="margin:0;font-size:12px;color:#64748b;">Email ini dikirim sebagai konfirmasi pendaftaran notifikasi Portal Pengaduan Disdukcapil Kota Pontianak.</p></div></div></body></html>`;
   return { subject, text, html };
 }
 
@@ -541,24 +574,26 @@ function buildForgotAccountEmailContent({ requesterName, matchedAccount, portalU
     ? `<strong>${escapeHtml(matchedAccount.username)}</strong> (Divisi ${escapeHtml(matchedAccount.roleLabel)} · Status ${matchedAccount.active ? "Aktif" : "Nonaktif"})`
     : "Tidak ditemukan nama persis di daftar akun — silakan periksa secara manual di menu <strong>Peran &amp; Akun</strong>.";
 
-  const subject = `[Lupa Akun] Permintaan Bantuan Akun — ${requesterName}`;
+  const subject = `[Lupa Akun] Permintaan Bantuan — ${requesterName}`;
   const text = [
-    "SISTEM PENGADUAN DISDUKCAPIL KOTA PONTIANAK",
-    "PERMINTAAN BANTUAN LUPA AKUN",
+    "Sistem Pengaduan Disdukcapil Kota Pontianak",
     "",
     "Yth. Administrator,",
-    "Ada petugas yang mengajukan permintaan bantuan Lupa Akun dari halaman masuk.",
+    "Ada petugas yang mengajukan permintaan bantuan Lupa Akun dari halaman masuk portal.",
     "",
     `Atas Nama            : ${requesterName}`,
     `Waktu Pengajuan      : ${sentAt} WIB`,
     matchNoteText,
     "",
     "Tindak Lanjut:",
-    "Silakan buka menu Peran & Akun di Portal Pengaduan, lalu gunakan tombol Cek Sandi atau Reset Kata Sandi untuk membantu petugas tersebut.",
-    ...(dashboardUrl ? ["", `Buka Portal Pengaduan: ${dashboardUrl}`] : [])
+    "Silakan buka menu Peran & Akun pada Portal Pengaduan di komputer kantor, lalu periksa atau perbarui akses akun petugas tersebut.",
+    ...(dashboardUrl ? ["", `Buka Portal Pengaduan: ${dashboardUrl}`] : []),
+    "",
+    "--",
+    "Email ini dikirim secara otomatis karena alamat Anda terdaftar sebagai email Administrator Portal Pengaduan Disdukcapil Kota Pontianak."
   ].join("\n");
 
-  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:20px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;text-transform:uppercase;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:18px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#b45309;background:#fffbeb;">PERMINTAAN BANTUAN LUPA AKUN</span><h2 style="margin:14px 0 6px;font-size:16px;">Yth. Administrator</h2><p style="margin:0 0 16px;font-size:14px;color:#334155;">Ada petugas yang mengajukan permintaan bantuan <strong>Lupa Akun</strong> (lupa username atau kata sandi) melalui halaman masuk.</p><div style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:14px;line-height:1.6;"><div><strong>Atas Nama:</strong> ${escapeHtml(requesterName)}</div><div><strong>Waktu Pengajuan:</strong> ${escapeHtml(sentAt)} WIB</div><div><strong>Pencocokan Sistem:</strong> ${matchNoteHtml}</div></div><p style="margin:16px 0 0;font-size:13px;color:#475569;">Silakan buka menu <strong>Peran &amp; Akun</strong> di Portal Pengaduan, lalu gunakan tombol <strong>Cek Sandi</strong> atau <strong>Reset Kata Sandi</strong> untuk membantu petugas tersebut.${dashboardUrl ? `<br/><a href="${escapeHtml(dashboardUrl)}" style="color:#2563eb;">Buka Portal Pengaduan</a>` : ""}</p></div></div></body></html>`;
+  const html = `<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"/></head><body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0f172a;"><div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;"><div style="padding:18px 24px;background:#0f172a;color:#f8fafc;"><div style="font-size:12px;color:#94a3b8;font-weight:600;">Disdukcapil Kota Pontianak</div><div style="font-size:17px;font-weight:600;margin-top:4px;">Sistem Pengaduan Layanan Adminduk</div></div><div style="padding:24px;"><span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;color:#b45309;background:#fffbeb;">Permintaan Bantuan Lupa Akun</span><h2 style="margin:14px 0 6px;font-size:16px;">Yth. Administrator</h2><p style="margin:0 0 16px;font-size:14px;color:#334155;line-height:1.55;">Ada petugas yang mengajukan permintaan bantuan <strong>Lupa Akun</strong> melalui halaman masuk portal.</p><div style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:14px;line-height:1.65;"><div><strong>Atas Nama:</strong> ${escapeHtml(requesterName)}</div><div><strong>Waktu Pengajuan:</strong> ${escapeHtml(sentAt)} WIB</div><div><strong>Pencocokan Sistem:</strong> ${matchNoteHtml}</div></div><p style="margin:16px 0 0;font-size:13px;color:#475569;line-height:1.55;">Silakan buka menu <strong>Peran &amp; Akun</strong> pada Portal Pengaduan di komputer kantor, lalu gunakan tombol <strong>Cek Sandi</strong> atau perbarui akses petugas tersebut.${dashboardUrl ? `<br/><a href="${escapeHtml(dashboardUrl)}" style="color:#2563eb;">Buka Portal Pengaduan</a>` : ""}</p><hr style="margin:20px 0 12px;border:none;border-top:1px solid #e2e8f0;"/><p style="margin:0;font-size:12px;color:#64748b;">Email ini dikirim otomatis karena alamat Anda terdaftar pada unit Admin Portal Pengaduan Disdukcapil Kota Pontianak.</p></div></div></body></html>`;
 
   return { subject, text, html };
 }
@@ -2563,7 +2598,9 @@ export function createApiRouter({ db, config }) {
         configured: providerConfig.configured,
         localOfflineMode: Boolean(providerConfig.localOfflineMode),
         provider: providerConfig.provider,
-        providerLabel: providerConfig.providerLabel
+        providerLabel: providerConfig.providerLabel,
+        fromEmail: providerConfig.fromEmail || "",
+        freeDomainRelayWarning: Boolean(providerConfig.freeDomainRelayWarning)
       });
     }
 

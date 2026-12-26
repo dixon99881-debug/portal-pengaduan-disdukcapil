@@ -5,6 +5,22 @@ import { parseBool } from "./config.mjs";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SMTP_TIMEOUT_MS = 12000;
+const FREE_CONSUMER_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.co.id",
+  "ymail.com",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "icloud.com"
+]);
+
+function isFreeConsumerEmail(email) {
+  const domain = String(email || "").split("@")[1]?.trim().toLowerCase() || "";
+  return FREE_CONSUMER_DOMAINS.has(domain);
+}
 
 function stripHeaderControls(value) {
   return String(value ?? "")
@@ -50,6 +66,7 @@ function buildMimeMessage({ fromEmail, fromName, toEmail, toName, subject, text,
 
   const headers = [
     `From: ${formatAddressHeader(fromEmail, fromName)}`,
+    `Reply-To: ${formatAddressHeader(fromEmail, fromName)}`,
     `To: ${formatAddressHeader(toEmail, toName)}`,
     `Subject: ${encodeMimeHeaderWord(subject)}`,
     `Date: ${new Date().toUTCString()}`,
@@ -153,7 +170,8 @@ export function getEmailProviderConfig(env = process.env) {
       providerLabel: "Brevo API",
       apiKey: brevoApiKey,
       fromEmail: defaultFrom,
-      fromName
+      fromName,
+      freeDomainRelayWarning: isFreeConsumerEmail(defaultFrom)
     };
   }
 
@@ -167,7 +185,8 @@ export function getEmailProviderConfig(env = process.env) {
       providerLabel: "Resend API",
       apiKey: resendApiKey,
       fromEmail: defaultFrom,
-      fromName
+      fromName,
+      freeDomainRelayWarning: isFreeConsumerEmail(defaultFrom)
     };
   }
 
@@ -383,7 +402,11 @@ async function openSmtpConnection(config, { rejectUnauthorized = true } = {}) {
     throw new Error(`Server SMTP menolak koneksi (${greeting.code}): ${greeting.message}`);
   }
 
-  const ehloHost = "portal-pengaduan.local";
+  const senderDomain = String(config.fromEmail || "")
+    .split("@")[1]
+    ?.replace(/[^a-z0-9.-]/gi, "")
+    .toLowerCase();
+  const ehloHost = senderDomain && senderDomain.includes(".") ? senderDomain : "localhost";
   await session.command(`EHLO ${ehloHost}`, [250]);
 
   if (!config.secure && !config.allowInsecureLocal) {
@@ -491,6 +514,7 @@ async function sendViaBrevo(config, recipients, { subject, text, html }) {
         },
         body: JSON.stringify({
           sender: { name: config.fromName, email: config.fromEmail },
+          replyTo: { name: config.fromName, email: config.fromEmail },
           to: [{ email: toEmail, ...(toName ? { name: toName } : {}) }],
           subject: stripHeaderControls(subject),
           htmlContent: html,
