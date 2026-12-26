@@ -13,6 +13,7 @@ Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk
   - **Daftar Akun (Sign Up) dengan Kata Sandi Pribadi**: Petugas di 4 divisi operasional mendaftar menggunakan nama lengkap (username) dan kata sandi pribadi (minimal 4 karakter, disertai pengingat agar memilih kata sandi yang mudah diingat).
   - **Keunikan Global & Kuota Divisi**: Satu username hanya boleh terdaftar pada satu divisi saja. Batas kuota akun per divisi: **Petugas Loket** (multi akun), **Kabid** (maks. 3 akun), **Sekretaris Dinas** (maks. 1 akun), dan **Kepala Dinas** (maks. 1 akun).
   - **Manajemen Akun Lengkap oleh Admin (`Peran & Akun`)**: Admin dapat menambah akun, mengedit nama, memindahkan divisi, menonaktifkan/mengaktifkan akun maupun divisi, mengeluarkan sesi aktif secara paksa, menghapus akun, mereset kata sandi, serta mengecek kata sandi akun terdaftar melalui brankas terenkripsi `AES-256-GCM` (`data/.vault.key`, khusus Admin).
+  - **Fitur Lupa Akun Terpadu (`POST /api/forgot-account`)**: Menggabungkan bantuan lupa username dan lupa kata sandi di halaman masuk; pengguna cukup mengisi **Atas Nama** dan server langsung mengirim notifikasi ke email terdaftar pada unit **Admin** (dilengkapi proteksi *rate limit* anti-spam).
   - **Panel Status Akun (Semua Peran)**: Tersedia untuk seluruh peran guna memantau akun mana yang sedang aktif (login) dan tidak aktif secara real-time, lengkap dengan ringkasan per divisi dan pembaruan otomatis.
   - Password diverifikasi menggunakan `crypto.scrypt` dengan salt acak dan perbandingan *constant-time*.
   - Sesi memakai **HttpOnly cookie** terverifikasi di tabel `sessions`, mendukung fitur **Tetap masuk di perangkat ini** (cookie persisten 30 hari dengan pembaruan otomatis/*sliding renewal* & sinkronisasi logout lintas tab).
@@ -24,7 +25,8 @@ Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk
   - Filter periode lengkap: **Minggu Ini** (Senin–Minggu), **Bulan Ini**, **7 Hari**, **30 Hari**, **Tahun Ini**, **Semua Waktu**, serta **Arsip Bulan (`YYYY-MM`)**.
   - Peringkat keluhan paling sering dikeluhkan (#1–#9) lengkap dengan persentase, tren perubahan dibanding periode sebelumnya, grafik tren SVG offline, kinerja unit penangan, kepadatan jam loket, rekap alasan sanggahan, serta **Ekspor Laporan CSV** (UTF-8 BOM).
 - **Notifikasi Email Opsional (`server/mailer.mjs`)**:
-  - Default `EMAIL_ENABLED=false` untuk mode intranet offline penuh; dapat diaktifkan (`EMAIL_ENABLED=true`) menggunakan SMTP internal kantor maupun Gmail SMTP / Brevo / Resend bila komputer host terhubung internet.
+  - Default `EMAIL_ENABLED=false` untuk mode intranet offline penuh; dapat diaktifkan (`EMAIL_ENABLED=true`) menggunakan **Gmail SMTP resmi** (`GMAIL_USER` + `GMAIL_APP_PASSWORD`, direkomendasikan agar lolos SPF/DKIM/DMARC dan langsung masuk Kotak Masuk Utama), SMTP internal kantor, atau Brevo/Resend dengan domain kustom terverifikasi.
+  - Mendukung pendaftaran email per unit: **Admin** (menerima notifikasi **Lupa Akun**), serta **Kabid**, **Sekretaris Dinas**, dan **Kepala Dinas** (menerima notifikasi tiket baru, eskalasi, dan sanggahan).
 
 ---
 
