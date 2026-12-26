@@ -1,6 +1,6 @@
 # Sistem Pengaduan Disdukcapil Kota Pontianak (Mode Host Lokal / Intranet)
 
-Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk **Dinas Kependudukan dan Pencatatan Sipil (Disdukcapil) Kota Pontianak** yang dirancang berjalan **100% lokal di jaringan kantor (LAN/Intranet)** — tanpa Vercel, tanpa Supabase Cloud, tanpa Google reCAPTCHA, dan tanpa dependensi internet maupun npm eksternal.
+Aplikasi web portal pengaduan layanan Administrasi Kependudukan (Adminduk) untuk **Dinas Kependudukan dan Pencatatan Sipil (Disdukcapil) Kota Pontianak** yang berjalan **100% lokal di jaringan kantor (LAN/Intranet)** menggunakan **Node.js** dan **SQLite** — tanpa dependensi cloud maupun paket npm eksternal.
 
 ---
 

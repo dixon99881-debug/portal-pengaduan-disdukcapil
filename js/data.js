@@ -299,7 +299,7 @@
     return payload;
   }
 
-  function isSupabaseReady() {
+  function isBackendReady() {
     return true;
   }
 
@@ -1921,7 +1921,7 @@
     SANGGAH_CATEGORIES,
     LOGIN_ROLES,
     LOGIN_GUARD_CONFIG,
-    isSupabaseReady,
+    isBackendReady,
     getLoginGuardStatus,
     syncServerLoginGuard,
     attemptLogin,

@@ -9,7 +9,7 @@ const DIST_DIR = path.join(ROOT_DIR, "dist");
 
 const STATIC_FILES = ["index.html", "pengaduan.html", "logo.png", "IconApp.png"];
 const STATIC_DIRS = ["css", "js"];
-const SKIP_JS_FILES = new Set(["env-config.js", "supabase-client.js"]);
+const SKIP_JS_FILES = new Set(["env-config.js"]);
 
 function copyDirectory(srcDir, destDir, skipFileNames = new Set()) {
   fs.mkdirSync(destDir, { recursive: true });

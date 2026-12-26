@@ -379,7 +379,7 @@ export function resetServerLoginGuard(db, clientIp) {
 }
 
 // ==========================================================================
-// Device Activity Upsert (Replaces Supabase RPC record_device_activity)
+// Device Activity Upsert (Local SQLite record_device_activity)
 // ==========================================================================
 const NEW_SESSION_GAP_MS = 10 * 60 * 1000; // 10 menit gap dianggap sesi baru
 

@@ -14,7 +14,7 @@
   const MAX_DOCX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024; // 25 MB (anti ZIP bomb)
   const MAX_DOCX_COMPRESSION_RATIO = 100;
 
-  // In-memory cache for downloaded/uploaded blobs (reduces Supabase Storage egress)
+  // In-memory cache for downloaded/uploaded blobs (reduces local disk reads)
   const memoryBlobStore = new Map();
   const pathByIdCache = new Map();
 
