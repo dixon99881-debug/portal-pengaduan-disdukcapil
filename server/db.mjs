@@ -147,6 +147,26 @@ const SCHEMA_SQL = `
     locked_until INTEGER NOT NULL DEFAULT 0,
     last_failed_at INTEGER NOT NULL DEFAULT 0
   );
+
+  CREATE TABLE IF NOT EXISTS citizen_interactions (
+    id TEXT PRIMARY KEY,
+    nik TEXT NOT NULL,
+    complaint_id TEXT NOT NULL DEFAULT '',
+    staff_name TEXT NOT NULL,
+    staff_role TEXT NOT NULL DEFAULT 'lainnya',
+    staff_role_label TEXT NOT NULL DEFAULT '',
+    unit_detail TEXT NOT NULL DEFAULT '',
+    interaction_date TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'manual',
+    recorded_by TEXT NOT NULL DEFAULT '',
+    recorded_role TEXT NOT NULL DEFAULT '',
+    recorded_user_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_citizen_interactions_nik ON citizen_interactions(nik);
+  CREATE INDEX IF NOT EXISTS idx_citizen_interactions_cid ON citizen_interactions(complaint_id);
+  CREATE INDEX IF NOT EXISTS idx_citizen_interactions_created ON citizen_interactions(created_at DESC);
 `;
 
 function safeJsonParse(raw, fallback) {
@@ -251,6 +271,26 @@ export function mapCitizenRow(row) {
     nik: String(row.nik),
     nama: String(row.nama || ""),
     no_hp: String(row.no_hp || "")
+  };
+}
+
+export function mapCitizenInteractionRow(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    nik: String(row.nik || ""),
+    complaint_id: String(row.complaint_id || ""),
+    staff_name: String(row.staff_name || ""),
+    staff_role: String(row.staff_role || "lainnya"),
+    staff_role_label: String(row.staff_role_label || ""),
+    unit_detail: String(row.unit_detail || ""),
+    interaction_date: String(row.interaction_date || ""),
+    notes: String(row.notes || ""),
+    source: String(row.source || "manual"),
+    recorded_by: String(row.recorded_by || ""),
+    recorded_role: String(row.recorded_role || ""),
+    recorded_user_id: String(row.recorded_user_id || ""),
+    created_at: String(row.created_at || "")
   };
 }
 

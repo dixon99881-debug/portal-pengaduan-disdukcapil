@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="IconApp.png" />
   <link rel="apple-touch-icon" href="IconApp.png" />
   <link rel="stylesheet" href="css/base.css" />
-  <link rel="stylesheet" href="css/pengaduan.css?v=local8" />
+  <link rel="stylesheet" href="css/pengaduan.css?v=local12" />
 </head>
 <body>
   <div class="app-layout">
@@ -111,7 +111,7 @@
             <span id="nav-badge-users" class="nav-badge">0</span>
           </button>
 
-          <button type="button" id="nav-citizens" class="nav-item" data-nav="citizens" hidden>
+          <button type="button" id="nav-citizens" class="nav-item" data-nav="citizens">
             <span class="nav-item-main">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2" y="4" width="20" height="16" rx="2" />
@@ -450,7 +450,7 @@
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                   </svg>
-                  <input type="search" id="search-complaints" maxlength="100" placeholder="Cari tiket, NIK, pelapor..." aria-label="Cari pengaduan" />
+                  <input type="search" id="search-complaints" maxlength="100" placeholder="Cari tiket, NIK, pelapor, pihak terkait..." aria-label="Cari pengaduan" />
                 </label>
               </div>
             </div>
@@ -587,6 +587,59 @@
                 <div class="field">
                   <div class="field-label-row">
                     <div class="field-label-left">
+                      <label for="inp-create-contact-name">Pihak yang Pernah Berurusan (Selain Kabid)</label>
+                      <span class="optional-tag">Opsional</span>
+                    </div>
+                    <span id="create-interactions-counter" class="field-counter">0 pihak</span>
+                  </div>
+                  <span class="form-hint">Catat apabila pelapor sebelumnya pernah berurusan dengan Kepala Seksi, bawahan Kabid/staf bidang, operator, atau pegawai lain.</span>
+
+                  <div class="interaction-composer">
+                    <div class="interaction-composer-grid">
+                      <input
+                        type="text"
+                        id="inp-create-contact-name"
+                        list="interaction-staff-suggestions"
+                        maxlength="80"
+                        autocomplete="off"
+                        placeholder="Nama pegawai / pihak yang ditemui"
+                      />
+                      <select id="inp-create-contact-role" aria-label="Jabatan atau posisi pihak terkait"></select>
+                    </div>
+                    <div class="interaction-composer-grid">
+                      <input
+                        type="text"
+                        id="inp-create-contact-unit"
+                        maxlength="80"
+                        autocomplete="off"
+                        placeholder="Bidang / Seksi / Loket (opsional)"
+                      />
+                      <input
+                        type="date"
+                        id="inp-create-contact-date"
+                        aria-label="Tanggal pernah berurusan (opsional)"
+                        title="Tanggal perkiraan berurusan (opsional)"
+                      />
+                    </div>
+                    <div class="interaction-composer-bottom">
+                      <input
+                        type="text"
+                        id="inp-create-contact-notes"
+                        maxlength="500"
+                        autocomplete="off"
+                        placeholder="Keterangan singkat urusan (opsional, misal: cek berkas KTP-el)"
+                      />
+                      <button type="button" id="btn-add-create-contact" class="btn-secondary btn-sm">
+                        + Tambah Pihak
+                      </button>
+                    </div>
+                  </div>
+                  <div id="create-interactions-list" class="interaction-pending-list" hidden></div>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <div class="field-label-left">
                       <label for="inp-complaint-files">Lampiran Foto / Dokumen</label>
                       <span class="optional-tag">Opsional</span>
                     </div>
@@ -634,7 +687,8 @@
                 </div>
               </div>
               <ul class="notes-list">
-                <li>Masukkan 16 digit NIK untuk menarik data penduduk dan riwayat pengaduan sebelumnya.</li>
+                <li>Masukkan 16 digit NIK untuk menarik data penduduk, riwayat pengaduan, dan rekam jejak pihak yang pernah ditemui.</li>
+                <li>Catat <strong>Pihak yang Pernah Berurusan (Selain Kabid)</strong> jika pelapor sebelumnya sudah bertemu Kasi, bawahan Kabid/staf, operator, atau petugas lain.</li>
                 <li>Nama pelapor dibatasi maks. 100 karakter, rincian keluhan maks. 1.000 karakter, dan nomor HP (opsional) 8–15 digit.</li>
                 <li>Lampiran dokumen bersifat opsional (maks. 3 file, 5 MB/file).</li>
                 <li>Unit tujuan disarankan otomatis berdasarkan kategori layanan dan tetap dapat diubah.</li>
@@ -906,7 +960,7 @@
           </div>
         </section>
 
-        <!-- PAGE 5: DATA MASYARAKAT TERDAFTAR (ADMIN) -->
+        <!-- PAGE 5: DATA MASYARAKAT & REKAM JEJAK INTERAKSI -->
         <section id="page-citizens" class="page-section" hidden aria-label="Data masyarakat terdaftar">
           <div class="surface-card table-panel">
             <div class="toolbar-row toolbar-flush">
@@ -916,15 +970,16 @@
                     <circle cx="11" cy="11" r="8" />
                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                   </svg>
-                  <input type="search" id="search-citizens" maxlength="100" placeholder="Cari nama, NIK, atau HP..." aria-label="Cari masyarakat terdaftar" />
+                  <input type="search" id="search-citizens" maxlength="100" placeholder="Cari nama, NIK, HP, atau pihak ditemui..." aria-label="Cari masyarakat terdaftar" />
                 </label>
 
                 <div class="field filter-select-field">
                   <select id="filter-citizen-status" aria-label="Filter data masyarakat">
                     <option value="all">Semua Masyarakat</option>
+                    <option value="with-interactions">Ada Record Pihak Selain Kabid</option>
+                    <option value="with-tickets">Memiliki Riwayat Tiket</option>
                     <option value="with-phone">Memiliki Nomor HP</option>
                     <option value="without-phone">Tanpa Nomor HP</option>
-                    <option value="with-tickets">Memiliki Riwayat Tiket</option>
                   </select>
                 </div>
               </div>
@@ -941,6 +996,7 @@
                     <th>Masyarakat</th>
                     <th>NIK (16 Digit)</th>
                     <th>No. HP / Kontak</th>
+                    <th>Pernah Berurusan (Selain Kabid)</th>
                     <th>Riwayat Tiket</th>
                     <th class="cell-right">Aksi</th>
                   </tr>
@@ -1235,7 +1291,10 @@
             <div id="drawer-pelapor-name" class="detail-value"></div>
             <div id="drawer-pelapor-nik" class="detail-subvalue detail-mono" hidden></div>
             <div id="drawer-pelapor-contact" class="detail-subvalue"></div>
-            <button type="button" id="drawer-pelapor-history-btn" class="nik-history-link drawer-history-link" hidden></button>
+            <div class="drawer-pelapor-links">
+              <button type="button" id="drawer-pelapor-record-btn" class="nik-history-link drawer-history-link" hidden></button>
+              <button type="button" id="drawer-pelapor-history-btn" class="nik-history-link drawer-history-link" hidden></button>
+            </div>
           </div>
           <div>
             <span class="detail-label">Waktu Melapor</span>
@@ -1262,6 +1321,59 @@
             <span id="drawer-attachments-count" class="attach-count-text"></span>
           </div>
           <div id="drawer-attachments-list" class="drawer-attachments-list"></div>
+        </div>
+
+        <div id="drawer-interactions-section" class="drawer-interactions-section">
+          <div class="drawer-section-head">
+            <div class="drawer-interactions-title-wrap">
+              <h4 class="timeline-heading">Pihak yang Pernah Berurusan</h4>
+              <span id="drawer-interactions-count" class="interaction-count-pill">0 record</span>
+            </div>
+            <button type="button" id="btn-drawer-toggle-interaction" class="btn-secondary btn-xs">+ Tambah Record</button>
+          </div>
+
+          <form id="form-drawer-interaction" class="interaction-inline-form" hidden novalidate>
+            <div class="interaction-composer-grid">
+              <input
+                type="text"
+                id="inp-drawer-contact-name"
+                list="interaction-staff-suggestions"
+                maxlength="80"
+                required
+                autocomplete="off"
+                placeholder="Nama pegawai / pihak ditemui"
+              />
+              <select id="inp-drawer-contact-role" required aria-label="Jabatan pihak terkait"></select>
+            </div>
+            <div class="interaction-composer-grid">
+              <input
+                type="text"
+                id="inp-drawer-contact-unit"
+                maxlength="80"
+                autocomplete="off"
+                placeholder="Bidang / Seksi / Loket (opsional)"
+              />
+              <input
+                type="date"
+                id="inp-drawer-contact-date"
+                aria-label="Tanggal berurusan (opsional)"
+              />
+            </div>
+            <input
+              type="text"
+              id="inp-drawer-contact-notes"
+              maxlength="500"
+              autocomplete="off"
+              placeholder="Keterangan singkat urusan (opsional)"
+            />
+            <div class="interaction-inline-form-actions">
+              <button type="button" id="btn-drawer-cancel-interaction" class="btn-secondary btn-xs">Batal</button>
+              <button type="submit" id="btn-drawer-save-interaction" class="btn-primary btn-xs">Simpan Record</button>
+            </div>
+          </form>
+
+          <div id="drawer-interactions-list" class="interaction-record-list"></div>
+          <div id="drawer-other-interactions-wrap" class="interaction-other-wrap" hidden></div>
         </div>
 
         <div id="drawer-sanggah-section" class="sanggah-section" hidden>
@@ -1341,6 +1453,49 @@
             </div>
             <textarea id="modal-process-note" rows="3" maxlength="1000" required placeholder="Tuliskan hasil penanganan atau alasan eskalasi..."></textarea>
           </div>
+
+          <details id="process-interactions-box" class="process-interactions-box">
+            <summary class="process-interactions-summary">
+              <span>Catat Bawahan / Kasi / Pihak yang Dilibatkan</span>
+              <span id="process-interactions-count" class="optional-tag">Opsional</span>
+            </summary>
+            <div class="process-interactions-body">
+              <span class="form-hint">Jika penanganan ini melibatkan Kepala Seksi, bawahan Kabid/staf, operator, atau pegawai lain yang berurusan dengan pelapor, catat di sini agar terekam di riwayat masyarakat.</span>
+              <div class="interaction-composer is-compact">
+                <div class="interaction-composer-grid">
+                  <input
+                    type="text"
+                    id="inp-process-contact-name"
+                    list="interaction-staff-suggestions"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Nama pegawai / bawahan / Kasi"
+                  />
+                  <select id="inp-process-contact-role" aria-label="Jabatan pihak yang dilibatkan"></select>
+                </div>
+                <div class="interaction-composer-grid">
+                  <input
+                    type="text"
+                    id="inp-process-contact-unit"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Bidang / Seksi / Unit (opsional)"
+                  />
+                  <input
+                    type="text"
+                    id="inp-process-contact-notes"
+                    maxlength="500"
+                    autocomplete="off"
+                    placeholder="Peran / keterangan singkat (opsional)"
+                  />
+                </div>
+                <div class="interaction-composer-actions-right">
+                  <button type="button" id="btn-add-process-contact" class="btn-secondary btn-xs">+ Tambah ke Daftar</button>
+                </div>
+              </div>
+              <div id="process-interactions-list" class="interaction-pending-list" hidden></div>
+            </div>
+          </details>
         </div>
 
         <div class="modal-footer">
@@ -1570,12 +1725,12 @@
     </div>
   </div>
 
-  <!-- MODAL 6: DETAIL KREDENSIAL MASYARAKAT (ADMIN) -->
+  <!-- MODAL 6: DETAIL & REKAM JEJAK MASYARAKAT (SEMUA PERAN; HAPUS KHUSUS ADMIN) -->
   <div id="modal-citizen-detail" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-citizen-detail-heading">
-    <div class="surface-card modal-card">
+    <div class="surface-card modal-card modal-card-lg">
       <div class="modal-header">
         <h3 id="modal-citizen-detail-heading" class="modal-title">
-          <span>Detail Data Masyarakat</span>
+          <span>Rekam Jejak Masyarakat</span>
           <span id="modal-citizen-detail-nik" class="ticket-code"></span>
         </h3>
         <button type="button" class="modal-close" data-action="close-modal" aria-label="Tutup dialog">
@@ -1592,7 +1747,7 @@
 
       <div class="modal-footer">
         <button type="button" class="btn-secondary" data-action="close-modal">Tutup</button>
-        <button type="button" id="btn-citizen-detail-delete" class="btn-danger-outline">Hapus Data</button>
+        <button type="button" id="btn-citizen-detail-delete" class="btn-danger-outline" hidden>Hapus Data</button>
       </div>
     </div>
   </div>
@@ -1850,13 +2005,16 @@
     </div>
   </div>
 
+  <!-- Autocomplete suggestions for previously recorded staff names -->
+  <datalist id="interaction-staff-suggestions"></datalist>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script src="js/device-tracker.js?v=local11" defer></script>
-  <script src="js/data.js?v=local11" defer></script>
-  <script src="js/attachments.js?v=local11" defer></script>
-  <script src="js/statistics.js?v=local11" defer></script>
-  <script src="js/pengaduan.js?v=local11" defer></script>
+  <script src="js/device-tracker.js?v=local12" defer></script>
+  <script src="js/data.js?v=local12" defer></script>
+  <script src="js/attachments.js?v=local12" defer></script>
+  <script src="js/statistics.js?v=local12" defer></script>
+  <script src="js/pengaduan.js?v=local12" defer></script>
 </body>
 </html>

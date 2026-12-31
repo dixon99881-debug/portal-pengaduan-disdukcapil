@@ -867,9 +867,10 @@
     return str;
   }
 
-  function buildStatisticsCsv(stats) {
+  function buildStatisticsCsv(stats, options = {}) {
     const rows = [];
     const pushRow = (arr) => rows.push(arr.map(csvCell).join(","));
+    const interactionsByTicket = options && options.interactionsByTicket ? options.interactionsByTicket : null;
 
     pushRow(["LAPORAN STATISTIK PENGADUAN DISDUKCAPIL KOTA PONTIANAK"]);
     pushRow(["Periode", stats.bounds.label]);
@@ -934,8 +935,35 @@
     pushRow([]);
 
     pushRow(["DAFTAR TIKET PADA PERIODE TERPILIH"]);
-    pushRow(["Nomor Tiket", "Waktu Melapor", "NIK", "Pelapor", "Kategori", "Tujuan Awal", "Posisi Saat Ini", "Status", "Rincian Keluhan"]);
+    pushRow([
+      "Nomor Tiket",
+      "Waktu Melapor",
+      "NIK",
+      "Pelapor",
+      "Kategori",
+      "Tujuan Awal",
+      "Posisi Saat Ini",
+      "Pihak Lain yang Pernah Berurusan",
+      "Status",
+      "Rincian Keluhan"
+    ]);
     stats.filteredComplaints.forEach((c) => {
+      const ticketInteractions =
+        interactionsByTicket && typeof interactionsByTicket.get === "function"
+          ? interactionsByTicket.get(c.id) || []
+          : interactionsByTicket && Array.isArray(interactionsByTicket[c.id])
+            ? interactionsByTicket[c.id]
+            : [];
+      const contactsText =
+        ticketInteractions.length > 0
+          ? ticketInteractions
+              .map((it) => {
+                const roleLabel = it.staffRoleLabel || it.staffRole || "";
+                const unitPart = it.unitDetail ? ` - ${it.unitDetail}` : "";
+                return `${it.staffName} (${roleLabel}${unitPart})`;
+              })
+              .join("; ")
+          : "-";
       pushRow([
         c.id,
         c.waktuLapor || c.createdAt,
@@ -944,6 +972,7 @@
         c.kategoriLabel || c.kategori,
         c.tujuanAwal,
         c.posisiSaatIni,
+        contactsText,
         c.status,
         c.detail
       ]);

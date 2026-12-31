@@ -3286,7 +3286,8 @@
   }
 
   .data-table--citizens td.col-citizen-nik,
-  .data-table--citizens td.col-citizen-phone {
+  .data-table--citizens td.col-citizen-phone,
+  .data-table--citizens td.col-citizen-contacts {
     grid-column: 1 / -1;
     display: flex;
     align-items: baseline;
@@ -3302,8 +3303,13 @@
     grid-row: 3;
   }
 
+  .data-table--citizens td.col-citizen-contacts {
+    grid-row: 4;
+  }
+
   .data-table--citizens td.col-citizen-nik::before,
-  .data-table--citizens td.col-citizen-phone::before {
+  .data-table--citizens td.col-citizen-phone::before,
+  .data-table--citizens td.col-citizen-contacts::before {
     content: attr(data-label);
     font-size: 0.6875rem;
     font-weight: 500;
@@ -3314,7 +3320,7 @@
 
   .data-table--citizens td.col-actions {
     grid-column: 1 / -1;
-    grid-row: 4;
+    grid-row: 5;
     padding-top: 10px !important;
     margin-top: 2px;
     border-top: 1px solid var(--border-subtle);
@@ -5104,5 +5110,419 @@
 
   .presence-division-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Citizen Contact / Interaction Records (Pihak Selain Kabid)
+   ========================================================================== */
+.btn-xs {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 0.725rem;
+  border-radius: 5px;
+}
+
+.drawer-pelapor-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+
+.drawer-pelapor-links .drawer-history-link {
+  margin-top: 0;
+}
+
+.interaction-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.interaction-composer.is-compact {
+  padding: 10px;
+  background: var(--input-bg);
+}
+
+.interaction-composer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.interaction-composer-bottom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.interaction-composer-bottom input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.interaction-composer-actions-right {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.interaction-pending-list,
+.interaction-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 6px;
+}
+
+.interaction-record-list {
+  margin-top: 0;
+}
+
+.interaction-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  transition: border-color var(--transition);
+}
+
+.interaction-card:hover {
+  border-color: var(--border-hover);
+}
+
+.interaction-card.is-other-ticket {
+  background: var(--input-bg);
+  border-style: dashed;
+}
+
+.interaction-card-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.interaction-card-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+}
+
+.interaction-staff-name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.interaction-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.interaction-role-badge.is-kasi {
+  border-color: rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.12);
+  color: #d8b4fe;
+}
+
+.interaction-role-badge.is-bawahan {
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.12);
+  color: #7dd3fc;
+}
+
+.interaction-role-badge.is-pimpinan {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+}
+
+.interaction-role-badge.is-structural {
+  border-color: rgba(34, 197, 94, 0.3);
+  background: rgba(34, 197, 94, 0.1);
+  color: #86efac;
+}
+
+.interaction-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 0.725rem;
+  color: var(--text-muted);
+}
+
+.interaction-card-notes {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.interaction-card-audit {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.interaction-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.interaction-ticket-link {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.6875rem;
+  cursor: pointer;
+  transition: border-color var(--transition), color var(--transition);
+}
+
+.interaction-ticket-link:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.interaction-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.interaction-count-pill.has-records {
+  border-color: rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+}
+
+.drawer-interactions-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drawer-interactions-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.drawer-interactions-section .timeline-heading {
+  margin-bottom: 0;
+}
+
+.interaction-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  background: var(--surface-subtle);
+}
+
+.interaction-inline-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.interaction-empty-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--border);
+  background: var(--surface-subtle);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.interaction-other-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.interaction-other-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.725rem;
+  color: var(--text-muted);
+}
+
+.process-interactions-box {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.process-interactions-summary {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.process-interactions-summary::-webkit-details-marker {
+  display: none;
+}
+
+.process-interactions-summary:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.process-interactions-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+/* Compact indicator pills in Complaints table, NIK lookup & Citizens table */
+.contacts-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.1);
+  color: #d8b4fe;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.citizen-contacts-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.citizen-contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 190px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.citizen-contact-chip strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.citizen-contact-more {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.citizen-section-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.citizen-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.citizen-unique-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.nik-contacts-preview {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.nik-contacts-preview-title {
+  font-size: 0.725rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.timeline-item.is-kontak .timeline-node {
+  border-color: #a855f7;
+  background: #a855f7;
+}
+
+@media (max-width: 600px) {
+  .interaction-composer-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .interaction-composer-bottom {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .interaction-composer-bottom .btn-sm {
+    width: 100%;
   }
 }

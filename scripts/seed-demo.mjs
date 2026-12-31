@@ -129,6 +129,57 @@ const DEMO_COMPLAINTS = [
   }
 ];
 
+const DEMO_INTERACTIONS = [
+  {
+    id: `int_demo_${year}_001`,
+    nik: "6171010101900001",
+    complaint_id: `TK-${year}-001`,
+    staff_name: "Ahmad Fauzi",
+    staff_role: "kasi",
+    staff_role_label: "Kepala Seksi (Kasi)",
+    unit_detail: "Seksi Identitas Penduduk (Dafduk)",
+    interaction_date: t1.toISOString().slice(0, 10),
+    notes: "Pelapor sudah sempat menanyakan status cetak blangko KTP-el ke Kepala Seksi sebelum melapor ke loket pengaduan.",
+    source: "create_ticket",
+    recorded_by: "Petugas Loket",
+    recorded_role: "Petugas Loket",
+    recorded_user_id: "local_petugas",
+    created_at: t1.toISOString()
+  },
+  {
+    id: `int_demo_${year}_002`,
+    nik: "6171010101900001",
+    complaint_id: `TK-${year}-001`,
+    staff_name: "Rina Kartika",
+    staff_role: "operator_layanan",
+    staff_role_label: "Operator SIAK / Layanan Teknis",
+    unit_detail: "Loket Perekaman KTP-el",
+    interaction_date: new Date(t1.getTime() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    notes: "Menangani perekaman biometrik KTP-el awal dan pengecekan kendala aktivasi IKD.",
+    source: "create_ticket",
+    recorded_by: "Petugas Loket",
+    recorded_role: "Petugas Loket",
+    recorded_user_id: "local_petugas",
+    created_at: t1.toISOString()
+  },
+  {
+    id: `int_demo_${year}_003`,
+    nik: "6171021504950002",
+    complaint_id: `TK-${year}-002`,
+    staff_name: "Dedi Kurniawan",
+    staff_role: "bawahan_kabid",
+    staff_role_label: "Bawahan Kabid / Staf Bidang",
+    unit_detail: "Bidang Pelayanan Pendaftaran Penduduk",
+    interaction_date: t2.toISOString().slice(0, 10),
+    notes: "Pelapor sempat berkoordinasi dengan staf bidang terkait ketidaksesuaian nomor antrean online di loket.",
+    source: "create_ticket",
+    recorded_by: "Petugas Loket",
+    recorded_role: "Petugas Loket",
+    recorded_user_id: "local_petugas",
+    created_at: t2.toISOString()
+  }
+];
+
 const upsertCitizen = db.prepare(
   `INSERT INTO citizens (nik, nama, no_hp, created_at, updated_at)
    VALUES (?, ?, ?, ?, ?)
@@ -143,8 +194,17 @@ const insertComplaint = db.prepare(
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 );
 
+const insertInteraction = db.prepare(
+  `INSERT OR IGNORE INTO citizen_interactions (
+    id, nik, complaint_id, staff_name, staff_role, staff_role_label,
+    unit_detail, interaction_date, notes, source,
+    recorded_by, recorded_role, recorded_user_id, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+);
+
 let addedCitizens = 0;
 let addedComplaints = 0;
+let addedInteractions = 0;
 const nowIso = now.toISOString();
 
 for (const c of DEMO_CITIZENS) {
@@ -176,7 +236,27 @@ for (const t of DEMO_COMPLAINTS) {
   if (res.changes > 0) addedComplaints += 1;
 }
 
+for (const item of DEMO_INTERACTIONS) {
+  const res = insertInteraction.run(
+    item.id,
+    item.nik,
+    item.complaint_id,
+    item.staff_name,
+    item.staff_role,
+    item.staff_role_label,
+    item.unit_detail,
+    item.interaction_date,
+    item.notes,
+    item.source,
+    item.recorded_by,
+    item.recorded_role,
+    item.recorded_user_id,
+    item.created_at
+  );
+  if (res.changes > 0) addedInteractions += 1;
+}
+
 db.close();
 console.log(
-  `[seed:demo] Selesai. Ditambahkan ${addedCitizens} data masyarakat demo & ${addedComplaints} tiket demo ke ${config.dbPath}.`
+  `[seed:demo] Selesai. Ditambahkan ${addedCitizens} data masyarakat demo, ${addedComplaints} tiket demo, & ${addedInteractions} record pihak terkait ke ${config.dbPath}.`
 );

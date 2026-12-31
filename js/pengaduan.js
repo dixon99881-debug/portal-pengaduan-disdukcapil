@@ -27,6 +27,7 @@
   let personnelAccounts = [];
   let complaints = [];
   let citizens = [];
+  let citizenInteractions = [];
   let unitNotificationEmails = [];
   let deviceActivities = [];
   let accountStatusList = [];
@@ -98,8 +99,14 @@
   let presenceRoleFilter = "all";
   let presenceSearch = "";
   let activeDrawerTicketId = null;
+  let activeCitizenDetailNik = "";
   let pendingComplaintFiles = [];
   let pendingSanggahFiles = [];
+  let pendingCreateInteractions = [];
+  let pendingProcessInteractions = [];
+  let isSavingDrawerInteraction = false;
+  let isSavingCitizenInteraction = false;
+  const busyDeleteInteractionIds = new Set();
   let drawerObjectUrls = [];
   let activePreviewObjectUrl = null;
   let activePreviewContext = null;
@@ -229,6 +236,15 @@
   const inpTujuan = document.getElementById("inp-tujuan");
   const inpDetail = document.getElementById("inp-detail");
   const detailCharCounter = document.getElementById("detail-char-counter");
+  const interactionStaffSuggestions = document.getElementById("interaction-staff-suggestions");
+  const createInteractionsCounter = document.getElementById("create-interactions-counter");
+  const inpCreateContactName = document.getElementById("inp-create-contact-name");
+  const inpCreateContactRole = document.getElementById("inp-create-contact-role");
+  const inpCreateContactUnit = document.getElementById("inp-create-contact-unit");
+  const inpCreateContactDate = document.getElementById("inp-create-contact-date");
+  const inpCreateContactNotes = document.getElementById("inp-create-contact-notes");
+  const btnAddCreateContact = document.getElementById("btn-add-create-contact");
+  const createInteractionsList = document.getElementById("create-interactions-list");
   const complaintUploadZone = document.getElementById("complaint-upload-zone");
   const inpComplaintFiles = document.getElementById("inp-complaint-files");
   const complaintAttachCounter = document.getElementById("complaint-attach-counter");
@@ -309,6 +325,7 @@
   const drawerPelaporName = document.getElementById("drawer-pelapor-name");
   const drawerPelaporNik = document.getElementById("drawer-pelapor-nik");
   const drawerPelaporContact = document.getElementById("drawer-pelapor-contact");
+  const drawerPelaporRecordBtn = document.getElementById("drawer-pelapor-record-btn");
   const drawerPelaporHistoryBtn = document.getElementById("drawer-pelapor-history-btn");
   const drawerWaktuLapor = document.getElementById("drawer-waktu-lapor");
   const drawerTujuanAwal = document.getElementById("drawer-tujuan-awal");
@@ -318,6 +335,19 @@
   const drawerAttachmentsSection = document.getElementById("drawer-attachments-section");
   const drawerAttachmentsCount = document.getElementById("drawer-attachments-count");
   const drawerAttachmentsList = document.getElementById("drawer-attachments-list");
+  const drawerInteractionsSection = document.getElementById("drawer-interactions-section");
+  const drawerInteractionsCount = document.getElementById("drawer-interactions-count");
+  const btnDrawerToggleInteraction = document.getElementById("btn-drawer-toggle-interaction");
+  const formDrawerInteraction = document.getElementById("form-drawer-interaction");
+  const inpDrawerContactName = document.getElementById("inp-drawer-contact-name");
+  const inpDrawerContactRole = document.getElementById("inp-drawer-contact-role");
+  const inpDrawerContactUnit = document.getElementById("inp-drawer-contact-unit");
+  const inpDrawerContactDate = document.getElementById("inp-drawer-contact-date");
+  const inpDrawerContactNotes = document.getElementById("inp-drawer-contact-notes");
+  const btnDrawerCancelInteraction = document.getElementById("btn-drawer-cancel-interaction");
+  const btnDrawerSaveInteraction = document.getElementById("btn-drawer-save-interaction");
+  const drawerInteractionsList = document.getElementById("drawer-interactions-list");
+  const drawerOtherInteractionsWrap = document.getElementById("drawer-other-interactions-wrap");
   const drawerSanggahSection = document.getElementById("drawer-sanggah-section");
   const drawerSanggahQuota = document.getElementById("drawer-sanggah-quota");
   const drawerSanggahList = document.getElementById("drawer-sanggah-list");
@@ -348,6 +378,14 @@
   const modalProcessNoteLabel = document.getElementById("modal-process-note-label");
   const modalProcessNote = document.getElementById("modal-process-note");
   const processNoteCounter = document.getElementById("process-note-counter");
+  const processInteractionsBox = document.getElementById("process-interactions-box");
+  const processInteractionsCount = document.getElementById("process-interactions-count");
+  const inpProcessContactName = document.getElementById("inp-process-contact-name");
+  const inpProcessContactRole = document.getElementById("inp-process-contact-role");
+  const inpProcessContactUnit = document.getElementById("inp-process-contact-unit");
+  const inpProcessContactNotes = document.getElementById("inp-process-contact-notes");
+  const btnAddProcessContact = document.getElementById("btn-add-process-contact");
+  const processInteractionsList = document.getElementById("process-interactions-list");
 
   // Sanggah Modal DOM
   const modalSanggah = document.getElementById("modal-sanggah");
@@ -772,6 +810,391 @@
         <span>${count}</span>
       </span>
     `;
+  }
+
+  // ==========================================================================
+  // Citizen Contact / Interaction Records Helpers (Pihak Selain Kabid)
+  // ==========================================================================
+  function buildInteractionRoleOptionsHtml(selectedKey = "kasi") {
+    const roles = Array.isArray(Data.INTERACTION_STAFF_ROLES) ? Data.INTERACTION_STAFF_ROLES : [];
+    return roles
+      .map(
+        (r) =>
+          `<option value="${Data.escapeHtml(r.key)}"${r.key === selectedKey ? " selected" : ""}>${Data.escapeHtml(r.label)}</option>`
+      )
+      .join("");
+  }
+
+  function populateInteractionRoleSelects() {
+    [inpCreateContactRole, inpDrawerContactRole, inpProcessContactRole].forEach((sel) => {
+      if (!sel) return;
+      const prev = sel.value || "kasi";
+      sel.innerHTML = buildInteractionRoleOptionsHtml(prev);
+    });
+  }
+
+  function refreshInteractionStaffSuggestions() {
+    if (!interactionStaffSuggestions) return;
+    const uniqueNames = new Map();
+    citizenInteractions.forEach((it) => {
+      const clean = String(it && it.staffName || "").trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!uniqueNames.has(key)) uniqueNames.set(key, clean);
+    });
+    const sorted = Array.from(uniqueNames.values()).sort((a, b) => a.localeCompare(b, "id"));
+    interactionStaffSuggestions.innerHTML = sorted
+      .map((name) => `<option value="${Data.escapeHtml(name)}"></option>`)
+      .join("");
+  }
+
+  function getInteractionsByNik(nik) {
+    const normalized = Data.normalizeNik(nik);
+    if (normalized.length !== 16) return [];
+    return citizenInteractions.filter((it) => Data.normalizeNik(it.nik) === normalized);
+  }
+
+  function getInteractionsByTicket(ticketId) {
+    const clean = String(ticketId || "").trim();
+    if (!clean) return [];
+    return citizenInteractions.filter((it) => it.complaintId === clean);
+  }
+
+  function getOtherInteractionsForTicket(complaint) {
+    if (!complaint) return [];
+    const normalized = Data.normalizeNik(complaint.nik);
+    if (normalized.length !== 16) return [];
+    return citizenInteractions.filter(
+      (it) => Data.normalizeNik(it.nik) === normalized && it.complaintId !== complaint.id
+    );
+  }
+
+  function getUniqueInteractionSummary(list) {
+    const map = new Map();
+    (Array.isArray(list) ? list : []).forEach((it) => {
+      if (!it || !it.staffName) return;
+      const key = `${it.staffName.trim().toLowerCase()}|${it.staffRole || "lainnya"}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          staffName: it.staffName,
+          staffRole: it.staffRole,
+          staffRoleShort: it.staffRoleShort || it.staffRoleLabel || "Lainnya",
+          staffRoleLabel: it.staffRoleLabel || it.staffRoleShort || "Lainnya",
+          unitDetail: it.unitDetail || "",
+          count: 1
+        });
+      } else {
+        existing.count += 1;
+        if (!existing.unitDetail && it.unitDetail) existing.unitDetail = it.unitDetail;
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getInteractionRoleBadgeClass(roleKey) {
+    if (roleKey === "kasi" || roleKey === "subkoordinator") return "is-kasi";
+    if (
+      roleKey === "bawahan_kabid" ||
+      roleKey === "operator_layanan" ||
+      roleKey === "petugas_loket" ||
+      roleKey === "staf_sekretariat"
+    ) {
+      return "is-bawahan";
+    }
+    if (roleKey === "sekretaris" || roleKey === "kadin") return "is-pimpinan";
+    return "";
+  }
+
+  function canDeleteInteractionRecord(item) {
+    if (!item || !item.id) return false;
+    if (currentRole === "admin") return true;
+    const currentUid = String((session && session.userId) || "").trim();
+    return Boolean(currentUid && item.recordedUserId && item.recordedUserId === currentUid);
+  }
+
+  function formatInteractionDateDisplay(rawDate) {
+    const str = String(rawDate || "").trim();
+    if (!str) return "";
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (Number.isFinite(dt.getTime())) {
+        return dt.toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric"
+        });
+      }
+    }
+    return str;
+  }
+
+  function formatInteractionSummaryLine(item) {
+    const roleText = item.staffRoleShort || item.staffRoleLabel || "Lainnya";
+    const unitPart = item.unitDetail ? ` · ${item.unitDetail}` : "";
+    return `${item.staffName} (${roleText}${unitPart})`;
+  }
+
+  function getContactsPillHtml(complaint) {
+    if (!complaint) return "";
+    const ticketContacts = getInteractionsByTicket(complaint.id);
+    const nikContacts = getInteractionsByNik(complaint.nik);
+    const sourceList = ticketContacts.length > 0 ? ticketContacts : nikContacts;
+    if (sourceList.length === 0) return "";
+    const unique = getUniqueInteractionSummary(sourceList);
+    const tooltip = unique
+      .map((u) => `${u.staffName} (${u.staffRoleLabel}${u.unitDetail ? ` · ${u.unitDetail}` : ""})`)
+      .join(", ");
+    const label =
+      ticketContacts.length > 0
+        ? `${unique.length} pihak lain`
+        : `NIK: ${unique.length} pihak lain`;
+    return `<span class="contacts-meta-pill" title="Pernah berurusan: ${Data.escapeHtml(tooltip)}">${Data.escapeHtml(label)}</span>`;
+  }
+
+  function buildInteractionCardHtml(item, options = {}) {
+    const {
+      removablePendingScope = "",
+      pendingIndex = -1,
+      allowDelete = false,
+      showTicketLink = false,
+      isOtherTicket = false
+    } = options;
+
+    const badgeCls = getInteractionRoleBadgeClass(item.staffRole);
+    const dateLabel = formatInteractionDateDisplay(item.interactionDate);
+    const metaParts = [];
+    if (item.unitDetail) metaParts.push(`<span>Unit: ${Data.escapeHtml(item.unitDetail)}</span>`);
+    if (dateLabel) metaParts.push(`<span>Waktu urusan: ${Data.escapeHtml(dateLabel)}</span>`);
+
+    const ticketPillHtml =
+      showTicketLink && item.complaintId
+        ? `<button type="button" class="interaction-ticket-link" data-action="open-ticket-from-citizen" data-ticket="${Data.escapeHtml(item.complaintId)}" title="Buka tiket ${Data.escapeHtml(item.complaintId)}">${Data.escapeHtml(item.complaintId)}</button>`
+        : showTicketLink && !item.complaintId
+          ? `<span class="interaction-count-pill">Catatan Umum</span>`
+          : "";
+
+    const notesHtml = item.notes
+      ? `<div class="interaction-card-notes">${Data.escapeHtml(item.notes)}</div>`
+      : "";
+
+    const auditParts = [];
+    if (item.recordedBy) {
+      auditParts.push(`Dicatat oleh ${formatActorRoleLabel(item.recordedBy, item.recordedRole)}`);
+    }
+    if (item.createdAt) {
+      const parsed = Date.parse(item.createdAt);
+      if (Number.isFinite(parsed)) {
+        auditParts.push(Data.formatDateTime(new Date(parsed)));
+      }
+    }
+    const auditHtml =
+      auditParts.length > 0
+        ? `<div class="interaction-card-audit">${Data.escapeHtml(auditParts.join(" · "))}</div>`
+        : "";
+
+    let actionBtnHtml = "";
+    if (removablePendingScope && pendingIndex >= 0) {
+      actionBtnHtml = `<button type="button" class="upload-file-icon-btn is-danger" data-action="remove-pending-interaction" data-interaction-scope="${Data.escapeHtml(removablePendingScope)}" data-index="${pendingIndex}" title="Hapus dari daftar">Hapus</button>`;
+    } else if (allowDelete && canDeleteInteractionRecord(item)) {
+      const isBusy = busyDeleteInteractionIds.has(item.id);
+      actionBtnHtml = `<button type="button" class="upload-file-icon-btn is-danger" data-action="delete-interaction" data-interaction-id="${Data.escapeHtml(item.id)}"${isBusy ? " disabled" : ""} title="Hapus record">${isBusy ? "..." : "Hapus"}</button>`;
+    }
+
+    return `
+      <div class="interaction-card ${isOtherTicket ? "is-other-ticket" : ""}">
+        <div class="interaction-card-main">
+          <div class="interaction-card-top">
+            <span class="interaction-staff-name">${Data.escapeHtml(item.staffName)}</span>
+            <span class="interaction-role-badge ${badgeCls}">${Data.escapeHtml(item.staffRoleLabel || item.staffRoleShort || "Lainnya")}</span>
+            ${ticketPillHtml}
+          </div>
+          ${metaParts.length > 0 ? `<div class="interaction-card-meta">${metaParts.join("")}</div>` : ""}
+          ${notesHtml}
+          ${auditHtml}
+        </div>
+        ${actionBtnHtml ? `<div class="interaction-card-actions">${actionBtnHtml}</div>` : ""}
+      </div>
+    `;
+  }
+
+  function extractStructuralHandlersForNik(nik) {
+    const relatedTickets = getComplaintsByNik(nik);
+    const map = new Map();
+    relatedTickets.forEach((t) => {
+      (Array.isArray(t.logs) ? t.logs : []).forEach((log) => {
+        if (!log || log.type === "kontak") return;
+        const role = String(log.role || "").trim();
+        const actor = String(log.actor || "").trim();
+        if (!role && !actor) return;
+        const key = `${actor.toLowerCase()}|${role.toLowerCase()}`;
+        const existing = map.get(key);
+        if (!existing) {
+          map.set(key, {
+            actor: actor || role,
+            role: role || "-",
+            tickets: new Set([t.id]),
+            lastTime: log.time || ""
+          });
+        } else {
+          existing.tickets.add(t.id);
+          if (log.time) existing.lastTime = log.time;
+        }
+      });
+    });
+    return Array.from(map.values()).map((entry) => ({
+      actor: entry.actor,
+      role: entry.role,
+      ticketCount: entry.tickets.size,
+      lastTime: entry.lastTime
+    }));
+  }
+
+  function renderPendingCreateInteractions() {
+    if (createInteractionsCounter) {
+      createInteractionsCounter.textContent = `${pendingCreateInteractions.length} pihak`;
+    }
+    if (!createInteractionsList) return;
+    if (pendingCreateInteractions.length === 0) {
+      createInteractionsList.hidden = true;
+      createInteractionsList.innerHTML = "";
+      return;
+    }
+    createInteractionsList.hidden = false;
+    createInteractionsList.innerHTML = pendingCreateInteractions
+      .map((item, idx) =>
+        buildInteractionCardHtml(item, {
+          removablePendingScope: "create",
+          pendingIndex: idx
+        })
+      )
+      .join("");
+  }
+
+  function clearCreateContactInputs() {
+    if (inpCreateContactName) inpCreateContactName.value = "";
+    if (inpCreateContactUnit) inpCreateContactUnit.value = "";
+    if (inpCreateContactDate) inpCreateContactDate.value = "";
+    if (inpCreateContactNotes) inpCreateContactNotes.value = "";
+  }
+
+  function clearPendingCreateInteractions() {
+    pendingCreateInteractions = [];
+    clearCreateContactInputs();
+    renderPendingCreateInteractions();
+  }
+
+  function addPendingCreateInteraction({ silentIfEmpty = false } = {}) {
+    const rawName = inpCreateContactName ? inpCreateContactName.value.trim() : "";
+    const rawUnit = inpCreateContactUnit ? inpCreateContactUnit.value.trim() : "";
+    const rawDate = inpCreateContactDate ? inpCreateContactDate.value.trim() : "";
+    const rawNotes = inpCreateContactNotes ? inpCreateContactNotes.value.trim() : "";
+
+    if (!rawName && !rawUnit && !rawDate && !rawNotes) {
+      if (!silentIfEmpty) {
+        showToast("Isi nama pegawai / pihak yang pernah berurusan terlebih dahulu.", "error");
+        if (inpCreateContactName) inpCreateContactName.focus();
+      }
+      return { ok: true, added: false };
+    }
+
+    if (pendingCreateInteractions.length >= 15) {
+      showToast("Maksimal 15 record pihak terkait per tiket.", "error");
+      return { ok: false, added: false };
+    }
+
+    const check = Data.validateInteractionEntry({
+      staffName: rawName,
+      staffRole: inpCreateContactRole ? inpCreateContactRole.value : "kasi",
+      unitDetail: rawUnit,
+      interactionDate: rawDate,
+      notes: rawNotes
+    });
+    if (!check.ok) {
+      showToast(check.message, "error");
+      if (inpCreateContactName) inpCreateContactName.focus();
+      return { ok: false, added: false };
+    }
+
+    pendingCreateInteractions.push(check.value);
+    clearCreateContactInputs();
+    renderPendingCreateInteractions();
+    return { ok: true, added: true };
+  }
+
+  function renderPendingProcessInteractions() {
+    if (processInteractionsCount) {
+      processInteractionsCount.textContent =
+        pendingProcessInteractions.length > 0
+          ? `${pendingProcessInteractions.length} pihak`
+          : "Opsional";
+    }
+    if (!processInteractionsList) return;
+    if (pendingProcessInteractions.length === 0) {
+      processInteractionsList.hidden = true;
+      processInteractionsList.innerHTML = "";
+      return;
+    }
+    processInteractionsList.hidden = false;
+    processInteractionsList.innerHTML = pendingProcessInteractions
+      .map((item, idx) =>
+        buildInteractionCardHtml(item, {
+          removablePendingScope: "process",
+          pendingIndex: idx
+        })
+      )
+      .join("");
+  }
+
+  function clearProcessContactInputs() {
+    if (inpProcessContactName) inpProcessContactName.value = "";
+    if (inpProcessContactUnit) inpProcessContactUnit.value = "";
+    if (inpProcessContactNotes) inpProcessContactNotes.value = "";
+  }
+
+  function clearPendingProcessInteractions() {
+    pendingProcessInteractions = [];
+    clearProcessContactInputs();
+    if (processInteractionsBox) processInteractionsBox.open = false;
+    renderPendingProcessInteractions();
+  }
+
+  function addPendingProcessInteraction({ silentIfEmpty = false } = {}) {
+    const rawName = inpProcessContactName ? inpProcessContactName.value.trim() : "";
+    const rawUnit = inpProcessContactUnit ? inpProcessContactUnit.value.trim() : "";
+    const rawNotes = inpProcessContactNotes ? inpProcessContactNotes.value.trim() : "";
+
+    if (!rawName && !rawUnit && !rawNotes) {
+      if (!silentIfEmpty) {
+        showToast("Isi nama pegawai / bawahan / Kasi terlebih dahulu.", "error");
+        if (inpProcessContactName) inpProcessContactName.focus();
+      }
+      return { ok: true, added: false };
+    }
+
+    if (pendingProcessInteractions.length >= 15) {
+      showToast("Maksimal 15 record pihak terkait sekaligus.", "error");
+      return { ok: false, added: false };
+    }
+
+    const check = Data.validateInteractionEntry({
+      staffName: rawName,
+      staffRole: inpProcessContactRole ? inpProcessContactRole.value : "bawahan_kabid",
+      unitDetail: rawUnit,
+      interactionDate: new Date().toISOString().slice(0, 10),
+      notes: rawNotes
+    });
+    if (!check.ok) {
+      showToast(check.message, "error");
+      if (inpProcessContactName) inpProcessContactName.focus();
+      return { ok: false, added: false };
+    }
+
+    pendingProcessInteractions.push(check.value);
+    clearProcessContactInputs();
+    renderPendingProcessInteractions();
+    return { ok: true, added: true };
   }
 
   function buildAttachmentCardHtml(meta, options = {}) {
@@ -1280,6 +1703,10 @@
     return currentRole === "admin";
   }
 
+  function canCurrentRoleViewCitizens() {
+    return Boolean(Data.ROLE_META[currentRole]);
+  }
+
   function canCurrentRoleManageNotifications() {
     return currentRole === "admin" || isOfficerRole(currentRole);
   }
@@ -1448,7 +1875,10 @@
     if (page === "create" && currentRole !== "petugas") {
       page = "complaints";
     }
-    if ((page === "users" || page === "citizens" || page === "devices") && currentRole !== "admin") {
+    if ((page === "users" || page === "devices") && currentRole !== "admin") {
+      page = "overview";
+    }
+    if (page === "citizens" && !canCurrentRoleViewCitizens()) {
       page = "overview";
     }
     if (page === "notifications" && !canCurrentRoleManageNotifications()) {
@@ -1489,7 +1919,7 @@
     // Visibility of role-specific nav items
     navCreate.hidden = currentRole !== "petugas";
     navUsers.hidden = currentRole !== "admin";
-    if (navCitizens) navCitizens.hidden = currentRole !== "admin";
+    if (navCitizens) navCitizens.hidden = !canCurrentRoleViewCitizens();
     if (navNotifications) navNotifications.hidden = !canCurrentRoleManageNotifications();
     if (navDevices) navDevices.hidden = currentRole !== "admin";
 
@@ -1591,7 +2021,10 @@
       },
       citizens: {
         title: "Data Masyarakat",
-        subtitle: "Pengecekan dan pengelolaan data kredensial masyarakat terdaftar"
+        subtitle:
+          currentRole === "admin"
+            ? "Pengecekan data masyarakat, rekam jejak pihak yang pernah ditemui (selain Kabid), dan pengelolaan data"
+            : "Pencarian data masyarakat beserta rekam jejak siapa saja pihak yang pernah berurusan selain Kabid"
       },
       notifications: {
         title: "Notifikasi Email",
@@ -1702,6 +2135,7 @@
                   ${getUnreadPillHtml(item)}
                   ${getCategoryChipHtml(item)}
                   ${getSanggahPillHtml(item)}
+                  ${getContactsPillHtml(item)}
                   ${getAttachPillHtml(item)}
                   <span class="cell-primary">${Data.escapeHtml(item.pelapor)}</span>
                 </div>
@@ -2090,7 +2524,17 @@
         periodKey: statsPeriod,
         monthValue: statsCustomMonth
       });
-    const csvContent = window.PortalStatistics.buildStatisticsCsv(stats);
+    const interactionsByTicket = new Map();
+    citizenInteractions.forEach((it) => {
+      if (!it || !it.complaintId) return;
+      if (!interactionsByTicket.has(it.complaintId)) {
+        interactionsByTicket.set(it.complaintId, []);
+      }
+      interactionsByTicket.get(it.complaintId).push(it);
+    });
+    const csvContent = window.PortalStatistics.buildStatisticsCsv(stats, {
+      interactionsByTicket
+    });
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2179,6 +2623,9 @@
           const attachText = getAllTicketAttachments(item)
             .map((a) => a.originalName || "")
             .join(" ");
+          const contactsText = getInteractionsByNik(item.nik)
+            .map((it) => `${it.staffName} ${it.staffRoleLabel} ${it.unitDetail} ${it.notes}`)
+            .join(" ");
           const readText = isComplaintUnopened(item) ? "belum dibuka unread baru" : "sudah dibuka";
           const haystack = [
             item.id,
@@ -2193,6 +2640,7 @@
             item.detail,
             sanggahText,
             attachText,
+            contactsText,
             readText
           ]
             .join(" ")
@@ -2259,6 +2707,7 @@
                 <span class="ticket-code">${Data.escapeHtml(item.id)}</span>
                 ${getUnreadPillHtml(item)}
                 ${getSanggahPillHtml(item)}
+                ${getContactsPillHtml(item)}
                 ${getAttachPillHtml(item)}
               </div>
               <div class="cell-secondary">${Data.escapeHtml(item.waktuLapor || item.createdAt)}</div>
@@ -2799,23 +3248,29 @@
   }
 
   // ==========================================================================
-  // Page 5: Admin Registered Citizens
+  // Page 5: Registered Citizens & Interaction Records (All Roles; Delete Admin Only)
   // ==========================================================================
   function renderCitizensPage() {
     if (!tableCitizenListEl) return;
     const q = citizenSearch.trim().toLowerCase();
     const qDigits = citizenSearch.replace(/\D/g, "");
+    const canDelete = canCurrentRoleManageCitizens();
 
     const filtered = citizens.filter((c) => {
       const hasPhone = Boolean(String(c.noHp || "").trim());
       const relatedCount = getComplaintsByNik(c.nik).length;
+      const relatedInteractions = getInteractionsByNik(c.nik);
 
+      if (citizenStatusFilter === "with-interactions" && relatedInteractions.length === 0) return false;
       if (citizenStatusFilter === "with-phone" && !hasPhone) return false;
       if (citizenStatusFilter === "without-phone" && hasPhone) return false;
       if (citizenStatusFilter === "with-tickets" && relatedCount === 0) return false;
 
       if (q) {
-        const text = `${c.nama || ""} ${c.nik || ""} ${c.noHp || ""}`.toLowerCase();
+        const contactsText = relatedInteractions
+          .map((it) => `${it.staffName} ${it.staffRoleLabel} ${it.unitDetail} ${it.notes}`)
+          .join(" ");
+        const text = `${c.nama || ""} ${c.nik || ""} ${c.noHp || ""} ${contactsText}`.toLowerCase();
         const phoneMatch = qDigits.length >= 3 && Data.normalizePhone(c.noHp || "").includes(qDigits);
         if (!text.includes(q) && !phoneMatch) return false;
       }
@@ -2834,17 +3289,43 @@
         citizens.length === 0
           ? "Belum ada data masyarakat terdaftar."
           : "Tidak ada data masyarakat yang cocok dengan pencarian atau filter.";
-      tableCitizenListEl.innerHTML = `<tr class="is-empty-row"><td colspan="5" class="empty-state">${emptyMsg}</td></tr>`;
+      tableCitizenListEl.innerHTML = `<tr class="is-empty-row"><td colspan="6" class="empty-state">${emptyMsg}</td></tr>`;
       return;
     }
 
     tableCitizenListEl.innerHTML = filtered
       .map((c) => {
         const related = getComplaintsByNik(c.nik);
+        const relatedInteractions = getInteractionsByNik(c.nik);
+        const uniqueContacts = getUniqueInteractionSummary(relatedInteractions);
+        const contactsCellHtml =
+          uniqueContacts.length > 0
+            ? `
+              <div class="citizen-contacts-chips">
+                ${uniqueContacts
+                  .slice(0, 2)
+                  .map(
+                    (u) =>
+                      `<span class="citizen-contact-chip" title="${Data.escapeHtml(u.staffName)} (${Data.escapeHtml(u.staffRoleLabel)}${u.unitDetail ? ` · ${Data.escapeHtml(u.unitDetail)}` : ""})"><strong>${Data.escapeHtml(u.staffName)}</strong> · ${Data.escapeHtml(u.staffRoleShort)}</span>`
+                  )
+                  .join("")}
+                ${
+                  uniqueContacts.length > 2
+                    ? `<span class="citizen-contact-more">+${uniqueContacts.length - 2} lainnya</span>`
+                    : ""
+                }
+              </div>
+            `
+            : `<span class="cell-secondary cell-muted-note">Belum tercatat</span>`;
+
         const ticketCellHtml =
           related.length > 0
             ? `<button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(c.nik)}">${related.length} tiket</button>`
             : `<span class="cell-secondary cell-muted-note">Belum ada tiket</span>`;
+
+        const deleteBtnHtml = canDelete
+          ? `<button type="button" class="btn-danger-outline btn-sm" data-action="delete-citizen" data-nik="${Data.escapeHtml(c.nik)}">Hapus</button>`
+          : "";
 
         return `
           <tr class="is-clickable" data-row-citizen="${Data.escapeHtml(c.nik)}">
@@ -2859,11 +3340,12 @@
                   : `<span class="cell-secondary cell-muted-note">Tidak dicantumkan</span>`
               }
             </td>
+            <td class="col-citizen-contacts" data-label="Pihak Lain">${contactsCellHtml}</td>
             <td class="col-citizen-tickets">${ticketCellHtml}</td>
             <td class="cell-right col-actions">
               <div class="action-group">
-                <button type="button" class="btn-secondary btn-sm" data-action="citizen-detail" data-nik="${Data.escapeHtml(c.nik)}">Detail</button>
-                <button type="button" class="btn-danger-outline btn-sm" data-action="delete-citizen" data-nik="${Data.escapeHtml(c.nik)}">Hapus</button>
+                <button type="button" class="btn-secondary btn-sm" data-action="citizen-detail" data-nik="${Data.escapeHtml(c.nik)}">Rekam Jejak</button>
+                ${deleteBtnHtml}
               </div>
             </td>
           </tr>
@@ -2894,6 +3376,9 @@
 
     if (activeDrawerTicketId && !drawerDetail.hidden) {
       renderDrawerContent(activeDrawerTicketId);
+    }
+    if (activeCitizenDetailNik && modalCitizenDetail && !modalCitizenDetail.hidden) {
+      renderCitizenDetailModalContent(activeCitizenDetailNik);
     }
     if (activeDeviceDetailId && modalDeviceDetail && !modalDeviceDetail.hidden) {
       renderDeviceDetailModalContent(activeDeviceDetailId);
@@ -3226,7 +3711,39 @@
 
   function buildNikHistoryHtml(nik) {
     const history = complaints.filter((c) => Data.normalizeNik(c.nik) === nik);
-    if (history.length === 0) return "";
+    const nikInteractions = getInteractionsByNik(nik);
+    if (history.length === 0 && nikInteractions.length === 0) return "";
+
+    const uniqueContacts = getUniqueInteractionSummary(nikInteractions);
+    const contactsPreviewHtml =
+      uniqueContacts.length > 0
+        ? `
+          <div class="nik-contacts-preview">
+            <div class="nik-history-row">
+              <span class="nik-contacts-preview-title">Pernah berurusan selain Kabid (${uniqueContacts.length} pihak):</span>
+              <button type="button" class="nik-history-link" data-action="citizen-detail" data-nik="${Data.escapeHtml(nik)}">Rekam jejak</button>
+            </div>
+            <div class="citizen-contacts-chips">
+              ${uniqueContacts
+                .slice(0, 4)
+                .map(
+                  (u) =>
+                    `<span class="citizen-contact-chip" title="${Data.escapeHtml(u.staffName)} (${Data.escapeHtml(u.staffRoleLabel)})"><strong>${Data.escapeHtml(u.staffName)}</strong> · ${Data.escapeHtml(u.staffRoleShort)}</span>`
+                )
+                .join("")}
+              ${
+                uniqueContacts.length > 4
+                  ? `<span class="citizen-contact-more">+${uniqueContacts.length - 4} lainnya</span>`
+                  : ""
+              }
+            </div>
+          </div>
+        `
+        : "";
+
+    if (history.length === 0) {
+      return contactsPreviewHtml;
+    }
 
     const activeCount = history.filter((c) => c.status === "Proses").length;
     const disputedCount = history.filter((c) => c.status === "Disanggah").length;
@@ -3262,6 +3779,7 @@
           <button type="button" class="nik-history-link" data-action="filter-nik" data-nik="${Data.escapeHtml(nik)}">Lihat semua</button>
         </div>
         <div class="nik-history-tickets">${recentTicketsHtml}</div>
+        ${contactsPreviewHtml}
       </div>
     `;
   }
@@ -3422,6 +3940,12 @@
     }
     const detail = detailCheck.value;
 
+    // Auto-include a typed-but-not-yet-added related contact entry so input is never lost
+    const pendingContactCapture = addPendingCreateInteraction({ silentIfEmpty: true });
+    if (!pendingContactCapture.ok) {
+      return;
+    }
+
     const existingCitizen = findCitizenRecord(nik);
     if (existingCitizen && !matchedCitizen) {
       matchedCitizen = existingCitizen;
@@ -3559,6 +4083,13 @@
         noteExtras.push(`${savedAttachments.length} lampiran foto/dokumen terverifikasi`);
       }
 
+      if (pendingCreateInteractions.length > 0) {
+        const contactSummary = pendingCreateInteractions
+          .map(formatInteractionSummaryLine)
+          .join(", ");
+        noteExtras.push(`Pernah berurusan selain Kabid: ${contactSummary}`);
+      }
+
       const extraSuffix = noteExtras.length > 0 ? ` · ${noteExtras.join("; ")}` : "";
 
       const createdNow = Data.formatDateTime();
@@ -3595,7 +4126,14 @@
         ]
       };
 
-      const createdRow = await Data.createComplaintRemote(newComplaint);
+      const createdBundle = await Data.createComplaintRemote(newComplaint, {
+        interactions: pendingCreateInteractions,
+        returnBundle: true
+      });
+      const createdRow = createdBundle.complaint;
+      const savedInteractions = Array.isArray(createdBundle.interactions)
+        ? createdBundle.interactions
+        : [];
 
       if (savedAttachments.length > 0 && Attachments && typeof Attachments.registerAttachments === "function") {
         try {
@@ -3606,10 +4144,15 @@
       }
 
       complaints.unshift(createdRow);
+      if (savedInteractions.length > 0) {
+        citizenInteractions = savedInteractions.concat(citizenInteractions);
+        refreshInteractionStaffSuggestions();
+      }
 
       formComplaint.reset();
       syncCategoryHintAndRouting(false);
       complaintUploader.clear();
+      clearPendingCreateInteractions();
       clearNikLookup();
       clearCitizenSuggestion();
       updateCreateFormCounters();
@@ -3680,8 +4223,22 @@
     drawerPelaporContact.textContent = complaint.kontak
       ? `HP: ${complaint.kontak}`
       : "No. HP tidak dicantumkan (opsional)";
+    const normalizedNik = Data.normalizeNik(complaint.nik);
+    if (drawerPelaporRecordBtn) {
+      if (normalizedNik.length === 16) {
+        const totalNikContacts = getInteractionsByNik(normalizedNik).length;
+        drawerPelaporRecordBtn.textContent =
+          totalNikContacts > 0
+            ? `Rekam Jejak Masyarakat (${totalNikContacts} pihak lain)`
+            : "Rekam Jejak Masyarakat";
+        drawerPelaporRecordBtn.dataset.action = "citizen-detail";
+        drawerPelaporRecordBtn.dataset.nik = normalizedNik;
+        drawerPelaporRecordBtn.hidden = false;
+      } else {
+        drawerPelaporRecordBtn.hidden = true;
+      }
+    }
     if (drawerPelaporHistoryBtn) {
-      const normalizedNik = Data.normalizeNik(complaint.nik);
       const totalByNik =
         normalizedNik.length === 16
           ? complaints.filter((c) => Data.normalizeNik(c.nik) === normalizedNik).length
@@ -3723,6 +4280,63 @@
       } else {
         drawerAttachmentsSection.hidden = true;
         drawerAttachmentsList.innerHTML = "";
+      }
+    }
+
+    // Render Citizen Contact / Interaction Records (Selain Kabid: Kasi, Bawahan Kabid, Staf, dll.)
+    if (drawerInteractionsSection && drawerInteractionsList) {
+      const ticketInteractions = getInteractionsByTicket(complaint.id);
+      const otherInteractions = getOtherInteractionsForTicket(complaint);
+      const totalAllNik = ticketInteractions.length + otherInteractions.length;
+
+      if (drawerInteractionsCount) {
+        drawerInteractionsCount.textContent =
+          ticketInteractions.length > 0
+            ? `${ticketInteractions.length} record`
+            : "Belum ada";
+        drawerInteractionsCount.classList.toggle("has-records", ticketInteractions.length > 0);
+      }
+
+      if (ticketInteractions.length > 0) {
+        drawerInteractionsList.innerHTML = ticketInteractions
+          .map((item) =>
+            buildInteractionCardHtml(item, {
+              allowDelete: true,
+              showTicketLink: false
+            })
+          )
+          .join("");
+      } else {
+        drawerInteractionsList.innerHTML = `
+          <div class="interaction-empty-box">
+            Belum ada catatan pihak selain Kabid pada tiket ini. Klik <strong>+ Tambah Record</strong> apabila pelapor pernah berurusan dengan Kepala Seksi, bawahan Kabid/staf, operator, atau pegawai lainnya.
+          </div>
+        `;
+      }
+
+      if (drawerOtherInteractionsWrap) {
+        if (otherInteractions.length > 0) {
+          drawerOtherInteractionsWrap.hidden = false;
+          drawerOtherInteractionsWrap.innerHTML = `
+            <div class="interaction-other-head">
+              <span>Juga tercatat pada riwayat lain NIK ini (${otherInteractions.length} record dari total ${totalAllNik})</span>
+              <button type="button" class="nik-history-link" data-action="citizen-detail" data-nik="${Data.escapeHtml(normalizedNik)}">Lihat lengkap</button>
+            </div>
+            ${otherInteractions
+              .slice(0, 3)
+              .map((item) =>
+                buildInteractionCardHtml(item, {
+                  allowDelete: false,
+                  showTicketLink: true,
+                  isOtherTicket: true
+                })
+              )
+              .join("")}
+          `;
+        } else {
+          drawerOtherInteractionsWrap.hidden = true;
+          drawerOtherInteractionsWrap.innerHTML = "";
+        }
       }
     }
 
@@ -3920,7 +4534,9 @@
                 ? "is-selesai"
                 : log.type === "eskalasi"
                   ? "is-eskalasi"
-                  : "";
+                  : log.type === "kontak"
+                    ? "is-kontak"
+                    : "";
         return `
           <div class="timeline-item ${typeClass}">
             <div class="timeline-node" aria-hidden="true"></div>
@@ -3963,9 +4579,111 @@
     }
   }
 
+  function closeDrawerInteractionForm() {
+    if (formDrawerInteraction) {
+      formDrawerInteraction.reset();
+      formDrawerInteraction.hidden = true;
+    }
+    if (btnDrawerToggleInteraction) {
+      btnDrawerToggleInteraction.textContent = "+ Tambah Record";
+    }
+  }
+
+  async function handleSubmitDrawerInteraction(event) {
+    event.preventDefault();
+    if (isSavingDrawerInteraction || !activeDrawerTicketId) return;
+    const complaint = complaints.find((c) => c.id === activeDrawerTicketId);
+    if (!complaint) return;
+
+    const nik = Data.normalizeNik(complaint.nik);
+    if (nik.length !== 16) {
+      showToast("NIK pelapor pada tiket ini tidak valid.", "error");
+      return;
+    }
+
+    const check = Data.validateInteractionEntry({
+      staffName: inpDrawerContactName ? inpDrawerContactName.value : "",
+      staffRole: inpDrawerContactRole ? inpDrawerContactRole.value : "kasi",
+      unitDetail: inpDrawerContactUnit ? inpDrawerContactUnit.value : "",
+      interactionDate: inpDrawerContactDate ? inpDrawerContactDate.value : "",
+      notes: inpDrawerContactNotes ? inpDrawerContactNotes.value : ""
+    });
+    if (!check.ok) {
+      showToast(check.message, "error");
+      if (inpDrawerContactName) inpDrawerContactName.focus();
+      return;
+    }
+
+    isSavingDrawerInteraction = true;
+    const origText = btnDrawerSaveInteraction ? btnDrawerSaveInteraction.textContent : "";
+    if (btnDrawerSaveInteraction) {
+      btnDrawerSaveInteraction.disabled = true;
+      btnDrawerSaveInteraction.textContent = "Menyimpan...";
+    }
+
+    try {
+      const res = await Data.createInteractionsRemote({
+        nik,
+        complaintId: complaint.id,
+        items: [check.value],
+        source: "drawer_add",
+        appendTicketLog: true
+      });
+      if (Array.isArray(res.items) && res.items.length > 0) {
+        citizenInteractions = res.items.concat(citizenInteractions);
+        refreshInteractionStaffSuggestions();
+      }
+      if (res.complaint) {
+        const idx = complaints.findIndex((c) => c.id === complaint.id);
+        if (idx !== -1) complaints[idx] = res.complaint;
+      }
+      closeDrawerInteractionForm();
+      renderAll();
+      showToast(
+        `Record pihak terkait (${check.value.staffName} — ${check.value.staffRoleShort}) berhasil disimpan.`,
+        "success"
+      );
+    } catch (err) {
+      console.error("Failed to save drawer interaction:", err);
+      showToast((err && err.message) || "Gagal menyimpan record pihak terkait.", "error");
+    } finally {
+      isSavingDrawerInteraction = false;
+      if (btnDrawerSaveInteraction) {
+        btnDrawerSaveInteraction.disabled = false;
+        btnDrawerSaveInteraction.textContent = origText;
+      }
+    }
+  }
+
+  async function handleDeleteInteractionRecord(interactionId) {
+    const cleanId = String(interactionId || "").trim();
+    if (!cleanId || busyDeleteInteractionIds.has(cleanId)) return;
+    const target = citizenInteractions.find((it) => it.id === cleanId);
+    if (!target || !canDeleteInteractionRecord(target)) {
+      showToast("Hanya Administrator atau pencatat asli yang dapat menghapus record ini.", "error");
+      return;
+    }
+
+    busyDeleteInteractionIds.add(cleanId);
+    renderAll();
+    try {
+      await Data.deleteInteractionRemote(cleanId);
+      citizenInteractions = citizenInteractions.filter((it) => it.id !== cleanId);
+      refreshInteractionStaffSuggestions();
+      showToast(`Record "${target.staffName}" berhasil dihapus.`, "info");
+    } catch (err) {
+      console.error("Failed to delete interaction:", err);
+      showToast((err && err.message) || "Gagal menghapus record pihak terkait.", "error");
+    } finally {
+      busyDeleteInteractionIds.delete(cleanId);
+      renderAll();
+    }
+  }
+
   function openDetailDrawer(ticketId) {
     const complaint = complaints.find((c) => c.id === ticketId);
     const didMarkOpened = markComplaintOpened(complaint);
+    closeDrawerInteractionForm();
     activeDrawerTicketId = ticketId;
     drawerDetail.hidden = false;
     syncBodyScrollLock();
@@ -3977,6 +4695,7 @@
   }
 
   function closeDetailDrawer() {
+    closeDrawerInteractionForm();
     drawerDetail.hidden = true;
     activeDrawerTicketId = null;
     revokeDrawerObjectUrls();
@@ -4087,6 +4806,8 @@
     `;
     modalProcessNote.value = "";
     updateProcessNoteCounter();
+    clearPendingProcessInteractions();
+    if (inpProcessContactRole) inpProcessContactRole.value = "bawahan_kabid";
 
     if (choiceSelesaiTitle && choiceSelesaiDesc && choiceEskalasiTitle && choiceEskalasiDesc) {
       if (isDisputed) {
@@ -4165,6 +4886,17 @@
     }
     const cleanNote = noteCheck.value;
 
+    const pendingProcessCapture = addPendingProcessInteraction({ silentIfEmpty: true });
+    if (!pendingProcessCapture.ok) {
+      return;
+    }
+    const involvedContacts = pendingProcessInteractions.slice();
+    const involvedSuffix =
+      involvedContacts.length > 0
+        ? ` | Pihak yang dilibatkan: ${involvedContacts.map(formatInteractionSummaryLine).join(", ")}`
+        : "";
+    const effectiveLogNote = `${cleanNote}${involvedSuffix}`;
+
     const submitBtn = formProcess ? formProcess.querySelector('button[type="submit"]') : null;
     const origBtnText = submitBtn ? submitBtn.textContent : "";
     isProcessingComplaint = true;
@@ -4208,7 +4940,7 @@
             role: roleLabel,
             actor: activeUser.name,
             action: "Tanggapan Resmi & Penyelesaian Final Sanggah",
-            note: `[JAWABAN SANGGAH · FINAL] ${cleanNote}`
+            note: `[JAWABAN SANGGAH · FINAL] ${effectiveLogNote}`
           });
           successMsg = `Sanggahan pada tiket ${complaint.id} berhasil ditanggapi secara final dan ditutup`;
           successVariant = "success";
@@ -4219,7 +4951,7 @@
             role: roleLabel,
             actor: activeUser.name,
             action: "Penyelesaian Keluhan",
-            note: `[SELESAI] ${cleanNote}`
+            note: `[SELESAI] ${effectiveLogNote}`
           });
           successMsg = `Tiket ${complaint.id} berhasil diselesaikan`;
           successVariant = "success";
@@ -4238,7 +4970,7 @@
             role: roleLabel,
             actor: activeUser.name,
             action: `Eskalasi Sanggah ke ${target}`,
-            note: `[ESKALASI SANGGAH] ${cleanNote}`
+            note: `[ESKALASI SANGGAH] ${effectiveLogNote}`
           });
           successMsg = `Sanggahan pada tiket ${complaint.id} dieskalasi ke ${target}`;
           successVariant = "info";
@@ -4249,7 +4981,7 @@
             role: roleLabel,
             actor: activeUser.name,
             action: `Eskalasi ke ${target}`,
-            note: `[ESKALASI] ${cleanNote}`
+            note: `[ESKALASI] ${effectiveLogNote}`
           });
           successMsg = `Tiket ${complaint.id} berhasil dieskalasi ke ${target}`;
           successVariant = "info";
@@ -4258,6 +4990,30 @@
 
       const updatedRow = await Data.updateComplaintRemote(complaint);
       complaints[complaintIdx] = updatedRow;
+
+      if (involvedContacts.length > 0 && Data.normalizeNik(updatedRow.nik).length === 16) {
+        try {
+          const savedRes = await Data.createInteractionsRemote({
+            nik: updatedRow.nik,
+            complaintId: updatedRow.id,
+            items: involvedContacts,
+            source: "process_ticket",
+            appendTicketLog: false
+          });
+          if (Array.isArray(savedRes.items) && savedRes.items.length > 0) {
+            citizenInteractions = savedRes.items.concat(citizenInteractions);
+            refreshInteractionStaffSuggestions();
+          }
+        } catch (contactErr) {
+          console.error("Failed to save process involved contacts:", contactErr);
+          showToast(
+            "Tindak lanjut tersimpan, namun gagal menyimpan daftar pihak yang dilibatkan.",
+            "error"
+          );
+        }
+      }
+
+      clearPendingProcessInteractions();
       closeModalProcess();
       renderAll();
       if (successMsg) showToast(successMsg, successVariant);
@@ -5266,6 +6022,8 @@
       if (freshIdx !== -1) {
         complaints.splice(freshIdx, 1);
       }
+      citizenInteractions = citizenInteractions.filter((it) => it.complaintId !== ticketId);
+      refreshInteractionStaffSuggestions();
 
       if (activeDrawerTicketId === ticketId) {
         closeDetailDrawer();
@@ -5287,17 +6045,92 @@
   }
 
   // ==========================================================================
-  // Modals: Admin Citizen Detail & Delete Confirmation
+  // Modals: Citizen Record & Interaction History (All Roles; Delete Admin Only)
   // ==========================================================================
-  function openModalCitizenDetail(nik) {
-    if (!canCurrentRoleManageCitizens() || !modalCitizenDetail) return;
+  function renderCitizenDetailModalContent(nik) {
+    if (!modalCitizenDetail) return;
     const normalized = Data.normalizeNik(nik);
-    const citizen = Data.findCitizenByNik(normalized, citizens);
-    if (!citizen) return;
+    if (normalized.length !== 16) return;
 
-    const related = getComplaintsByNik(citizen.nik);
+    const citizenFromDb = Data.findCitizenByNik(normalized, citizens);
+    const related = getComplaintsByNik(normalized);
+    const latestTicket = related[0] || null;
+    const citizen = citizenFromDb || {
+      nik: normalized,
+      nama: (latestTicket && latestTicket.pelapor) || "-",
+      noHp: (latestTicket && latestTicket.kontak) || ""
+    };
+
+    const nikInteractions = getInteractionsByNik(normalized);
+    const uniqueContacts = getUniqueInteractionSummary(nikInteractions);
+    const structuralHandlers = extractStructuralHandlersForNik(normalized);
+
     if (modalCitizenDetailNik) modalCitizenDetailNik.textContent = citizen.nik;
-    if (btnCitizenDetailDelete) btnCitizenDetailDelete.dataset.nik = citizen.nik;
+    if (btnCitizenDetailDelete) {
+      const showDelete = Boolean(canCurrentRoleManageCitizens() && citizenFromDb);
+      btnCitizenDetailDelete.hidden = !showDelete;
+      btnCitizenDetailDelete.dataset.nik = citizen.nik;
+    }
+
+    const uniqueSummaryHtml =
+      uniqueContacts.length > 0
+        ? `
+          <div class="citizen-unique-summary">
+            ${uniqueContacts
+              .map(
+                (u) => `
+                  <span class="interaction-role-badge ${getInteractionRoleBadgeClass(u.staffRole)}" title="${Data.escapeHtml(u.staffName)} — ${Data.escapeHtml(u.staffRoleLabel)}${u.unitDetail ? ` (${Data.escapeHtml(u.unitDetail)})` : ""}">
+                    ${Data.escapeHtml(u.staffName)} · ${Data.escapeHtml(u.staffRoleShort)}${u.count > 1 ? ` (${u.count}×)` : ""}
+                  </span>
+                `
+              )
+              .join("")}
+          </div>
+        `
+        : "";
+
+    const interactionListHtml =
+      nikInteractions.length > 0
+        ? `
+          <div class="interaction-record-list">
+            ${nikInteractions
+              .map((it) =>
+                buildInteractionCardHtml(it, {
+                  allowDelete: true,
+                  showTicketLink: true
+                })
+              )
+              .join("")}
+          </div>
+        `
+        : `
+          <div class="interaction-empty-box">
+            Belum ada catatan pihak selain Kabid untuk masyarakat ini. Gunakan tombol <strong>+ Tambah Record</strong> untuk mencatat Kasi, bawahan Kabid/staf, operator, atau pegawai lainnya.
+          </div>
+        `;
+
+    const structuralHtml =
+      structuralHandlers.length > 0
+        ? `
+          <div class="citizen-section-card">
+            <div class="citizen-section-head">
+              <span class="detail-label">Penangan Struktural Sistem (Loket / Kabid / Sekdin / Kadin)</span>
+              <span class="interaction-count-pill">${structuralHandlers.length} akun</span>
+            </div>
+            <div class="citizen-unique-summary">
+              ${structuralHandlers
+                .map(
+                  (h) => `
+                    <span class="interaction-role-badge is-structural" title="Terakhir: ${Data.escapeHtml(h.lastTime || "-")}">
+                      ${Data.escapeHtml(formatActorRoleLabel(h.actor, h.role))} · ${h.ticketCount} tiket
+                    </span>
+                  `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+        : "";
 
     const ticketsHtml =
       related.length > 0
@@ -5313,7 +6146,7 @@
                     <button type="button" class="citizen-ticket-item" data-action="open-ticket-from-citizen" data-ticket="${Data.escapeHtml(t.id)}">
                       <span class="citizen-ticket-main">
                         <span class="ticket-code">${Data.escapeHtml(t.id)}</span>
-                        <span class="citizen-ticket-meta">${Data.escapeHtml(catLabel)} · ${Data.escapeHtml(t.waktuLapor || t.createdAt)}</span>
+                        <span class="citizen-ticket-meta">${Data.escapeHtml(catLabel)} · ${Data.escapeHtml(t.posisiSaatIni)} · ${Data.escapeHtml(t.waktuLapor || t.createdAt)}</span>
                       </span>
                       ${getStatusBadgeHtml(t.status)}
                     </button>
@@ -5329,6 +6162,14 @@
             <div class="cell-secondary cell-muted-note">Belum ada tiket pengaduan untuk NIK ini.</div>
           </div>
         `;
+
+    const ticketOptionsHtml = [
+      `<option value="">Catatan Umum (Tidak terkait tiket tertentu)</option>`,
+      ...related.map(
+        (t) =>
+          `<option value="${Data.escapeHtml(t.id)}">${Data.escapeHtml(t.id)} — ${Data.escapeHtml(t.posisiSaatIni)} (${Data.escapeHtml(t.status)})</option>`
+      )
+    ].join("");
 
     if (modalCitizenDetailBody) {
       modalCitizenDetailBody.innerHTML = `
@@ -5346,14 +6187,82 @@
             <div class="detail-value">${citizen.noHp ? Data.escapeHtml(citizen.noHp) : '<span class="cell-muted-note">Tidak dicantumkan</span>'}</div>
           </div>
           <div>
-            <span class="detail-label">Jumlah Tiket</span>
-            <div class="detail-value">${related.length} tiket</div>
+            <span class="detail-label">Ringkasan Riwayat</span>
+            <div class="detail-value">${related.length} tiket · ${uniqueContacts.length} pihak selain Kabid</div>
           </div>
         </div>
+
+        <div class="citizen-section-card">
+          <div class="citizen-section-head">
+            <div class="drawer-interactions-title-wrap">
+              <span class="detail-label">Pihak yang Pernah Berurusan (Selain Kabid)</span>
+              <span class="interaction-count-pill ${nikInteractions.length > 0 ? "has-records" : ""}">${nikInteractions.length} record</span>
+            </div>
+            <button type="button" class="btn-secondary btn-xs" data-action="toggle-citizen-interaction-form">+ Tambah Record</button>
+          </div>
+
+          <form id="form-citizen-interaction" class="interaction-inline-form" data-nik="${Data.escapeHtml(citizen.nik)}" hidden novalidate>
+            <div class="interaction-composer-grid">
+              <input
+                type="text"
+                name="staffName"
+                list="interaction-staff-suggestions"
+                maxlength="80"
+                required
+                autocomplete="off"
+                placeholder="Nama pegawai / pihak ditemui"
+              />
+              <select name="staffRole" required aria-label="Jabatan pihak terkait">
+                ${buildInteractionRoleOptionsHtml("kasi")}
+              </select>
+            </div>
+            <div class="interaction-composer-grid">
+              <input
+                type="text"
+                name="unitDetail"
+                maxlength="80"
+                autocomplete="off"
+                placeholder="Bidang / Seksi / Loket (opsional)"
+              />
+              <input
+                type="date"
+                name="interactionDate"
+                aria-label="Tanggal berurusan (opsional)"
+              />
+            </div>
+            <select name="complaintId" aria-label="Kaitkan dengan tiket (opsional)">
+              ${ticketOptionsHtml}
+            </select>
+            <input
+              type="text"
+              name="notes"
+              maxlength="500"
+              autocomplete="off"
+              placeholder="Keterangan singkat urusan (opsional)"
+            />
+            <div class="interaction-inline-form-actions">
+              <button type="button" class="btn-secondary btn-xs" data-action="cancel-citizen-interaction-form">Batal</button>
+              <button type="submit" class="btn-primary btn-xs">Simpan Record</button>
+            </div>
+          </form>
+
+          ${uniqueSummaryHtml}
+          ${interactionListHtml}
+        </div>
+
+        ${structuralHtml}
         ${ticketsHtml}
       `;
     }
+  }
 
+  function openModalCitizenDetail(nik) {
+    if (!canCurrentRoleViewCitizens() || !modalCitizenDetail) return;
+    const normalized = Data.normalizeNik(nik);
+    if (normalized.length !== 16) return;
+
+    activeCitizenDetailNik = normalized;
+    renderCitizenDetailModalContent(normalized);
     modalCitizenDetail.hidden = false;
     syncBodyScrollLock();
   }
@@ -5361,7 +6270,75 @@
   function closeModalCitizenDetail() {
     if (!modalCitizenDetail) return;
     modalCitizenDetail.hidden = true;
+    activeCitizenDetailNik = "";
     syncBodyScrollLock();
+  }
+
+  async function handleSubmitCitizenInteraction(formEl) {
+    if (!formEl || isSavingCitizenInteraction) return;
+    const nik = Data.normalizeNik(formEl.dataset.nik || activeCitizenDetailNik);
+    if (nik.length !== 16) return;
+
+    const staffNameInput = formEl.querySelector('[name="staffName"]');
+    const staffRoleSelect = formEl.querySelector('[name="staffRole"]');
+    const unitInput = formEl.querySelector('[name="unitDetail"]');
+    const dateInput = formEl.querySelector('[name="interactionDate"]');
+    const ticketSelect = formEl.querySelector('[name="complaintId"]');
+    const notesInput = formEl.querySelector('[name="notes"]');
+    const submitBtn = formEl.querySelector('button[type="submit"]');
+
+    const check = Data.validateInteractionEntry({
+      staffName: staffNameInput ? staffNameInput.value : "",
+      staffRole: staffRoleSelect ? staffRoleSelect.value : "kasi",
+      unitDetail: unitInput ? unitInput.value : "",
+      interactionDate: dateInput ? dateInput.value : "",
+      notes: notesInput ? notesInput.value : ""
+    });
+    if (!check.ok) {
+      showToast(check.message, "error");
+      if (staffNameInput) staffNameInput.focus();
+      return;
+    }
+
+    const complaintId = ticketSelect ? String(ticketSelect.value || "").trim() : "";
+    isSavingCitizenInteraction = true;
+    const origText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Menyimpan...";
+    }
+
+    try {
+      const res = await Data.createInteractionsRemote({
+        nik,
+        complaintId,
+        items: [check.value],
+        source: "citizen_profile",
+        appendTicketLog: Boolean(complaintId)
+      });
+      if (Array.isArray(res.items) && res.items.length > 0) {
+        citizenInteractions = res.items.concat(citizenInteractions);
+        refreshInteractionStaffSuggestions();
+      }
+      if (res.complaint) {
+        const idx = complaints.findIndex((c) => c.id === res.complaint.id);
+        if (idx !== -1) complaints[idx] = res.complaint;
+      }
+      renderAll();
+      showToast(
+        `Record pihak terkait (${check.value.staffName} — ${check.value.staffRoleShort}) berhasil disimpan.`,
+        "success"
+      );
+    } catch (err) {
+      console.error("Failed to save citizen interaction:", err);
+      showToast((err && err.message) || "Gagal menyimpan record pihak terkait.", "error");
+    } finally {
+      isSavingCitizenInteraction = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      }
+    }
   }
 
   function openModalDeleteCitizen(nik) {
@@ -5430,6 +6407,10 @@
       if (freshIdx !== -1) {
         citizens.splice(freshIdx, 1);
       }
+      citizenInteractions = citizenInteractions.filter(
+        (it) => !(Data.normalizeNik(it.nik) === targetNik && !it.complaintId)
+      );
+      refreshInteractionStaffSuggestions();
       renderDemoNikList();
 
       closeModalDeleteCitizen();
@@ -7056,11 +8037,59 @@
       formComplaint.reset();
       syncCategoryHintAndRouting(false);
       complaintUploader.clear();
+      clearPendingCreateInteractions();
       clearNikLookup();
       clearCitizenSuggestion();
       updateCreateFormCounters();
       setInitialWaktuLapor();
       showToast("Formulir telah dibersihkan", "info");
+    });
+  }
+
+  if (btnAddCreateContact) {
+    btnAddCreateContact.addEventListener("click", () => {
+      const res = addPendingCreateInteraction({ silentIfEmpty: false });
+      if (res.ok && res.added && inpCreateContactName) {
+        inpCreateContactName.focus();
+      }
+    });
+  }
+
+  if (btnAddProcessContact) {
+    btnAddProcessContact.addEventListener("click", () => {
+      const res = addPendingProcessInteraction({ silentIfEmpty: false });
+      if (res.ok && res.added && inpProcessContactName) {
+        inpProcessContactName.focus();
+      }
+    });
+  }
+
+  if (btnDrawerToggleInteraction) {
+    btnDrawerToggleInteraction.addEventListener("click", () => {
+      if (!formDrawerInteraction) return;
+      const willShow = formDrawerInteraction.hidden;
+      formDrawerInteraction.hidden = !willShow;
+      btnDrawerToggleInteraction.textContent = willShow ? "Tutup Form" : "+ Tambah Record";
+      if (willShow && inpDrawerContactName) {
+        inpDrawerContactName.focus();
+      }
+    });
+  }
+
+  if (btnDrawerCancelInteraction) {
+    btnDrawerCancelInteraction.addEventListener("click", closeDrawerInteractionForm);
+  }
+
+  if (formDrawerInteraction) {
+    formDrawerInteraction.addEventListener("submit", handleSubmitDrawerInteraction);
+  }
+
+  if (modalCitizenDetailBody) {
+    modalCitizenDetailBody.addEventListener("submit", (event) => {
+      const formEl = event.target.closest("#form-citizen-interaction");
+      if (!formEl) return;
+      event.preventDefault();
+      handleSubmitCitizenInteraction(formEl);
     });
   }
 
@@ -7217,6 +8246,39 @@
         const ticketId = actionEl.dataset.ticket;
         closeModalCitizenDetail();
         if (ticketId) openDetailDrawer(ticketId);
+      } else if (action === "remove-pending-interaction") {
+        const scope = actionEl.dataset.interactionScope || "";
+        const idx = Number.parseInt(actionEl.dataset.index || "-1", 10);
+        if (Number.isFinite(idx) && idx >= 0) {
+          if (scope === "create" && idx < pendingCreateInteractions.length) {
+            pendingCreateInteractions.splice(idx, 1);
+            renderPendingCreateInteractions();
+          } else if (scope === "process" && idx < pendingProcessInteractions.length) {
+            pendingProcessInteractions.splice(idx, 1);
+            renderPendingProcessInteractions();
+          }
+        }
+      } else if (action === "delete-interaction") {
+        handleDeleteInteractionRecord(actionEl.dataset.interactionId || "");
+      } else if (action === "toggle-citizen-interaction-form") {
+        const formEl = modalCitizenDetailBody && modalCitizenDetailBody.querySelector("#form-citizen-interaction");
+        if (formEl) {
+          const willShow = formEl.hidden;
+          formEl.hidden = !willShow;
+          actionEl.textContent = willShow ? "Tutup Form" : "+ Tambah Record";
+          if (willShow) {
+            const nameInput = formEl.querySelector('[name="staffName"]');
+            if (nameInput) nameInput.focus();
+          }
+        }
+      } else if (action === "cancel-citizen-interaction-form") {
+        const formEl = modalCitizenDetailBody && modalCitizenDetailBody.querySelector("#form-citizen-interaction");
+        const toggleBtn = modalCitizenDetailBody && modalCitizenDetailBody.querySelector('[data-action="toggle-citizen-interaction-form"]');
+        if (formEl) {
+          formEl.reset();
+          formEl.hidden = true;
+        }
+        if (toggleBtn) toggleBtn.textContent = "+ Tambah Record";
       } else if (action === "mark-unread") {
         markComplaintUnreadForCurrentRole(actionEl.dataset.ticket);
       } else if (action === "show-all-unread") {
@@ -7226,6 +8288,7 @@
         renderComplaintsPage();
       } else if (action === "filter-nik") {
         const nik = actionEl.dataset.nik || "";
+        closeModalCitizenDetail();
         closeDetailDrawer();
         complaintScope = "all";
         complaintStatusFilter = "all";
@@ -7611,6 +8674,7 @@
         remoteRoles,
         remoteComplaints,
         remoteCitizens,
+        remoteInteractions,
         remoteNotifyEmails,
         remoteDevices,
         remoteAccounts,
@@ -7619,6 +8683,9 @@
         Data.fetchRoles(),
         Data.fetchComplaints(),
         Data.fetchCitizens(),
+        typeof Data.fetchInteractions === "function"
+          ? Data.fetchInteractions().catch(() => citizenInteractions)
+          : Promise.resolve([]),
         typeof Data.fetchUnitNotificationEmails === "function"
           ? Data.fetchUnitNotificationEmails()
           : Promise.resolve([]),
@@ -7636,6 +8703,8 @@
       users = Array.isArray(remoteRoles) ? remoteRoles : users;
       complaints = Array.isArray(remoteComplaints) ? remoteComplaints : [];
       citizens = Array.isArray(remoteCitizens) ? remoteCitizens : [];
+      citizenInteractions = Array.isArray(remoteInteractions) ? remoteInteractions : [];
+      refreshInteractionStaffSuggestions();
       unitNotificationEmails = Array.isArray(remoteNotifyEmails) ? remoteNotifyEmails : [];
       if (currentRole === "admin" && Array.isArray(remoteDevices)) {
         deviceActivities = remoteDevices;
@@ -7694,6 +8763,7 @@
 
   // Initialize UI & Load Live Data from Local Server
   populateCategorySelects();
+  populateInteractionRoleSelects();
   syncCategoryHintAndRouting(false);
   updateCreateFormCounters();
   updateProcessNoteCounter();

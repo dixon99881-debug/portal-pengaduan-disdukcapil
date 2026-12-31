@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import {
   getServerLoginGuardStatus,
+  mapCitizenInteractionRow,
   mapCitizenRow,
   mapComplaintRow,
   mapDeviceActivityRow,
@@ -134,6 +136,64 @@ const ROLE_ACCOUNT_LIMITS = Object.freeze({
   kadin: 1
 });
 const USERNAME_ALLOWED_RE = /^[\p{L}\p{N}\s.,'_-]+$/u;
+
+const INTERACTION_STAFF_ROLES = Object.freeze({
+  kasi: "Kepala Seksi (Kasi)",
+  bawahan_kabid: "Bawahan Kabid / Staf Bidang",
+  subkoordinator: "Subkoordinator / Fungsional",
+  operator_layanan: "Operator SIAK / Layanan Teknis",
+  petugas_loket: "Petugas Loket / Front Office",
+  staf_sekretariat: "Staf Sekretariat / Tata Usaha",
+  sekretaris: "Sekretaris Dinas",
+  kadin: "Kepala Dinas",
+  lainnya: "Pegawai / Pihak Lainnya"
+});
+
+const INTERACTION_SOURCES = new Set([
+  "create_ticket",
+  "process_ticket",
+  "drawer_add",
+  "citizen_profile",
+  "manual"
+]);
+
+function normalizeInteractionEntry(raw, fallbackSource = "manual") {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, message: "Format data pihak terkait tidak valid." };
+  }
+  const staffName = cleanText(raw.staffName ?? raw.staff_name ?? "", 80);
+  if (staffName.length < 2) {
+    return { ok: false, message: "Nama pegawai / pihak terkait minimal 2 karakter." };
+  }
+  const roleKeyRaw = cleanText(raw.staffRole ?? raw.staff_role ?? "lainnya", 40).toLowerCase();
+  const staffRole = INTERACTION_STAFF_ROLES[roleKeyRaw] ? roleKeyRaw : "lainnya";
+  const staffRoleLabel = INTERACTION_STAFF_ROLES[staffRole];
+  const unitDetail = cleanText(raw.unitDetail ?? raw.unit_detail ?? "", 80);
+  const interactionDate = cleanText(raw.interactionDate ?? raw.interaction_date ?? "", 32);
+  const notes = cleanMultiline(raw.notes ?? "", 500);
+  const sourceRaw = cleanText(raw.source ?? fallbackSource, 32).toLowerCase();
+  const source = INTERACTION_SOURCES.has(sourceRaw) ? sourceRaw : fallbackSource;
+
+  return {
+    ok: true,
+    value: {
+      staffName,
+      staffRole,
+      staffRoleLabel,
+      unitDetail,
+      interactionDate,
+      notes,
+      source
+    }
+  };
+}
+
+function formatInteractionSummaryLine(item) {
+  const unitPart = item.unitDetail ? ` · ${item.unitDetail}` : "";
+  const datePart = item.interactionDate ? ` [${item.interactionDate}]` : "";
+  const notePart = item.notes ? ` — ${item.notes}` : "";
+  return `${item.staffName} (${item.staffRoleLabel}${unitPart})${datePart}${notePart}`;
+}
 
 const captchaRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 40 });
 const signupRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 20 });
@@ -2112,6 +2172,7 @@ export function createApiRouter({ db, config }) {
       if (nik.length !== 16) {
         return jsonResponse({ ok: false, reason: "invalid_nik" }, 400);
       }
+      db.prepare("DELETE FROM citizen_interactions WHERE nik = ? AND complaint_id = ''").run(nik);
       db.prepare("DELETE FROM citizens WHERE nik = ?").run(nik);
       return jsonResponse({ ok: true });
     }
@@ -2185,6 +2246,16 @@ export function createApiRouter({ db, config }) {
       const createdAtDisplay = cleanText(b.created_at_display || b.waktu_lapor || formatDateTime(), 40);
       const waktuLapor = cleanText(b.waktu_lapor || createdAtDisplay, 40);
 
+      const rawInteractions = Array.isArray(b.interactions) ? b.interactions.slice(0, 15) : [];
+      const validatedInteractions = [];
+      for (const rawItem of rawInteractions) {
+        const checkedItem = normalizeInteractionEntry(rawItem, "create_ticket");
+        if (!checkedItem.ok) {
+          return jsonResponse({ ok: false, message: checkedItem.message }, 400);
+        }
+        validatedInteractions.push(checkedItem.value);
+      }
+
       try {
         db.prepare(
           `INSERT INTO complaints (
@@ -2222,8 +2293,40 @@ export function createApiRouter({ db, config }) {
         throw err;
       }
 
+      const savedInteractions = [];
+      if (validatedInteractions.length > 0) {
+        const insertInteractionStmt = db.prepare(
+          `INSERT INTO citizen_interactions (
+            id, nik, complaint_id, staff_name, staff_role, staff_role_label,
+            unit_detail, interaction_date, notes, source,
+            recorded_by, recorded_role, recorded_user_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const item of validatedInteractions) {
+          const intId = `int_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+          insertInteractionStmt.run(
+            intId,
+            nik,
+            id,
+            item.staffName,
+            item.staffRole,
+            item.staffRoleLabel,
+            item.unitDetail,
+            item.interactionDate,
+            item.notes,
+            "create_ticket",
+            check.auth.displayName,
+            check.auth.badge,
+            check.auth.userId,
+            nowIso
+          );
+          const row = db.prepare("SELECT * FROM citizen_interactions WHERE id = ?").get(intId);
+          if (row) savedInteractions.push(mapCitizenInteractionRow(row));
+        }
+      }
+
       const created = db.prepare("SELECT * FROM complaints WHERE id = ?").get(id);
-      return jsonResponse({ ok: true, data: mapComplaintRow(created) }, 201);
+      return jsonResponse({ ok: true, data: mapComplaintRow(created), interactions: savedInteractions }, 201);
     }
 
     if (pathname.startsWith("/api/complaints/") && method === "PUT") {
@@ -2300,6 +2403,7 @@ export function createApiRouter({ db, config }) {
         .prepare("SELECT storage_path FROM complaint_attachments WHERE complaint_id = ?")
         .all(id);
       db.prepare("DELETE FROM complaint_attachments WHERE complaint_id = ?").run(id);
+      db.prepare("DELETE FROM citizen_interactions WHERE complaint_id = ?").run(id);
       db.prepare("DELETE FROM complaints WHERE id = ?").run(id);
 
       const paths = attRows.map((r) => r.storage_path).filter(Boolean);
@@ -2308,6 +2412,201 @@ export function createApiRouter({ db, config }) {
       }
 
       return jsonResponse({ ok: true });
+    }
+
+    // ----------------------------------------------------------------------
+    // 8B. Citizen Contact / Interaction Records (Selain Kabid: Kasi, Staf, dll.)
+    // ----------------------------------------------------------------------
+    if (pathname === "/api/interactions" && method === "GET") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+
+      const nikFilter = normalizeNik(url.searchParams.get("nik") || "");
+      const cidFilter = cleanText(url.searchParams.get("complaintId") || "", 40);
+
+      let rows;
+      if (nikFilter.length === 16 && cidFilter) {
+        rows = db
+          .prepare(
+            "SELECT * FROM citizen_interactions WHERE nik = ? AND complaint_id = ? ORDER BY created_at DESC, id DESC"
+          )
+          .all(nikFilter, cidFilter);
+      } else if (nikFilter.length === 16) {
+        rows = db
+          .prepare(
+            "SELECT * FROM citizen_interactions WHERE nik = ? ORDER BY created_at DESC, id DESC"
+          )
+          .all(nikFilter);
+      } else if (cidFilter) {
+        rows = db
+          .prepare(
+            "SELECT * FROM citizen_interactions WHERE complaint_id = ? ORDER BY created_at DESC, id DESC"
+          )
+          .all(cidFilter);
+      } else {
+        rows = db
+          .prepare("SELECT * FROM citizen_interactions ORDER BY created_at DESC, id DESC")
+          .all();
+      }
+      return jsonResponse({ ok: true, data: rows.map(mapCitizenInteractionRow) });
+    }
+
+    if (pathname === "/api/interactions" && method === "POST") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+
+      const parsed = await readJsonBody(request);
+      if (!parsed.ok || !parsed.data) {
+        return jsonResponse({ ok: false, reason: "invalid_json", message: "Payload tidak valid." }, 400);
+      }
+
+      const b = parsed.data;
+      const complaintId = cleanText(b.complaintId ?? b.complaint_id ?? "", 40);
+      let complaintRow = null;
+      if (complaintId) {
+        complaintRow = db.prepare("SELECT * FROM complaints WHERE id = ?").get(complaintId);
+        if (!complaintRow) {
+          return jsonResponse(
+            { ok: false, reason: "ticket_not_found", message: "Tiket pengaduan tidak ditemukan." },
+            404
+          );
+        }
+      }
+
+      const nik = normalizeNik(b.nik || (complaintRow ? complaintRow.nik : ""));
+      if (nik.length !== 16) {
+        return jsonResponse(
+          { ok: false, reason: "invalid_nik", message: "NIK masyarakat wajib terdiri dari 16 digit angka." },
+          400
+        );
+      }
+      if (complaintRow && normalizeNik(complaintRow.nik) !== nik) {
+        return jsonResponse(
+          { ok: false, reason: "nik_mismatch", message: "NIK tidak sesuai dengan pemilik tiket." },
+          400
+        );
+      }
+
+      const fallbackSource = cleanText(b.source || (complaintId ? "drawer_add" : "citizen_profile"), 32);
+      const rawItems = Array.isArray(b.items) ? b.items.slice(0, 15) : [b];
+      if (rawItems.length === 0) {
+        return jsonResponse(
+          { ok: false, reason: "empty_items", message: "Minimal satu data pihak terkait wajib diisi." },
+          400
+        );
+      }
+
+      const validatedItems = [];
+      for (const rawItem of rawItems) {
+        const checked = normalizeInteractionEntry(rawItem, fallbackSource);
+        if (!checked.ok) {
+          return jsonResponse({ ok: false, reason: "invalid_interaction", message: checked.message }, 400);
+        }
+        validatedItems.push(checked.value);
+      }
+
+      const nowIso = new Date().toISOString();
+      const insertStmt = db.prepare(
+        `INSERT INTO citizen_interactions (
+          id, nik, complaint_id, staff_name, staff_role, staff_role_label,
+          unit_detail, interaction_date, notes, source,
+          recorded_by, recorded_role, recorded_user_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      const saved = [];
+      for (const item of validatedItems) {
+        const intId = `int_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+        insertStmt.run(
+          intId,
+          nik,
+          complaintId,
+          item.staffName,
+          item.staffRole,
+          item.staffRoleLabel,
+          item.unitDetail,
+          item.interactionDate,
+          item.notes,
+          item.source,
+          check.auth.displayName,
+          check.auth.badge,
+          check.auth.userId,
+          nowIso
+        );
+        const row = db.prepare("SELECT * FROM citizen_interactions WHERE id = ?").get(intId);
+        if (row) saved.push(mapCitizenInteractionRow(row));
+      }
+
+      let updatedComplaint = null;
+      if (complaintRow && b.appendTicketLog === true) {
+        let logs = [];
+        try {
+          const parsedLogs = JSON.parse(String(complaintRow.logs_json || "[]"));
+          if (Array.isArray(parsedLogs)) logs = parsedLogs;
+        } catch (_) {
+          logs = [];
+        }
+        const summaryText = validatedItems.map(formatInteractionSummaryLine).join("; ");
+        logs.push({
+          type: "kontak",
+          time: formatDateTime(),
+          role: check.auth.badge,
+          actor: check.auth.displayName,
+          action: "Pencatatan Pihak yang Pernah Berurusan",
+          note: `Tercatat interaksi masyarakat dengan: ${summaryText}`
+        });
+        db.prepare("UPDATE complaints SET logs_json = ?, updated_at = ? WHERE id = ?").run(
+          JSON.stringify(logs),
+          nowIso,
+          complaintId
+        );
+        const freshComplaint = db.prepare("SELECT * FROM complaints WHERE id = ?").get(complaintId);
+        updatedComplaint = mapComplaintRow(freshComplaint);
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          data: saved.length === 1 ? saved[0] : saved,
+          items: saved,
+          complaint: updatedComplaint
+        },
+        201
+      );
+    }
+
+    if (pathname.startsWith("/api/interactions/") && method === "DELETE") {
+      const check = requireAuth(request);
+      if (!check.ok) return check.response;
+
+      const id = cleanText(decodeURIComponent(pathname.slice("/api/interactions/".length)), 80);
+      if (!id) {
+        return jsonResponse({ ok: false, message: "ID record interaksi tidak valid." }, 400);
+      }
+
+      const existing = db.prepare("SELECT * FROM citizen_interactions WHERE id = ?").get(id);
+      if (!existing) {
+        return jsonResponse(
+          { ok: false, reason: "not_found", message: "Record pihak terkait tidak ditemukan." },
+          404
+        );
+      }
+
+      const isOwner =
+        Boolean(existing.recorded_user_id) && existing.recorded_user_id === check.auth.userId;
+      if (check.auth.role !== "admin" && !isOwner) {
+        return jsonResponse(
+          {
+            ok: false,
+            reason: "forbidden",
+            message: "Hanya Administrator atau pencatat asli yang dapat menghapus record ini."
+          },
+          403
+        );
+      }
+
+      db.prepare("DELETE FROM citizen_interactions WHERE id = ?").run(id);
+      return jsonResponse({ ok: true, id });
     }
 
     // ----------------------------------------------------------------------

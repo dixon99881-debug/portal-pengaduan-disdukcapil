@@ -221,6 +221,135 @@
     "Lainnya"
   ];
 
+  const INTERACTION_STAFF_ROLES = [
+    {
+      key: "kasi",
+      label: "Kepala Seksi (Kasi)",
+      shortLabel: "Kepala Seksi"
+    },
+    {
+      key: "bawahan_kabid",
+      label: "Bawahan Kabid / Staf Bidang",
+      shortLabel: "Bawahan Kabid"
+    },
+    {
+      key: "subkoordinator",
+      label: "Subkoordinator / Fungsional",
+      shortLabel: "Subkoordinator"
+    },
+    {
+      key: "operator_layanan",
+      label: "Operator SIAK / Layanan Teknis",
+      shortLabel: "Operator Layanan"
+    },
+    {
+      key: "petugas_loket",
+      label: "Petugas Loket / Front Office",
+      shortLabel: "Petugas Loket"
+    },
+    {
+      key: "staf_sekretariat",
+      label: "Staf Sekretariat / Tata Usaha",
+      shortLabel: "Staf Sekretariat"
+    },
+    {
+      key: "sekretaris",
+      label: "Sekretaris Dinas",
+      shortLabel: "Sekretaris Dinas"
+    },
+    {
+      key: "kadin",
+      label: "Kepala Dinas",
+      shortLabel: "Kepala Dinas"
+    },
+    {
+      key: "lainnya",
+      label: "Pegawai / Pihak Lainnya",
+      shortLabel: "Lainnya"
+    }
+  ];
+
+  function getInteractionStaffRole(keyOrLabel) {
+    const raw = String(keyOrLabel || "").trim().toLowerCase();
+    if (!raw) return INTERACTION_STAFF_ROLES[INTERACTION_STAFF_ROLES.length - 1];
+    return (
+      INTERACTION_STAFF_ROLES.find(
+        (r) =>
+          r.key === raw ||
+          r.label.toLowerCase() === raw ||
+          r.shortLabel.toLowerCase() === raw
+      ) || INTERACTION_STAFF_ROLES[INTERACTION_STAFF_ROLES.length - 1]
+    );
+  }
+
+  function validateInteractionEntry(raw) {
+    if (!raw || typeof raw !== "object") {
+      return { ok: false, message: "Data pihak terkait tidak valid." };
+    }
+    const staffName = String(raw.staffName ?? raw.staff_name ?? "")
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+    if (!staffName) {
+      return { ok: false, message: "Nama pegawai / pihak terkait wajib diisi." };
+    }
+    if (staffName.length < 2) {
+      return { ok: false, message: "Nama pegawai / pihak terkait minimal 2 karakter." };
+    }
+    if (staffName.length > 80) {
+      return { ok: false, message: "Nama pegawai / pihak terkait maksimal 80 karakter." };
+    }
+    const roleMeta = getInteractionStaffRole(raw.staffRole ?? raw.staff_role ?? "lainnya");
+    const unitDetail = String(raw.unitDetail ?? raw.unit_detail ?? "")
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .trim()
+      .replace(/\s+/g, " ")
+      .slice(0, 80);
+    const interactionDate = String(raw.interactionDate ?? raw.interaction_date ?? "")
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .trim()
+      .slice(0, 32);
+    const notes = String(raw.notes ?? "")
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+      .trim()
+      .slice(0, 500);
+    return {
+      ok: true,
+      value: {
+        staffName,
+        staffRole: roleMeta.key,
+        staffRoleLabel: roleMeta.label,
+        staffRoleShort: roleMeta.shortLabel,
+        unitDetail,
+        interactionDate,
+        notes
+      }
+    };
+  }
+
+  function mapInteractionFromDb(row) {
+    if (!row || typeof row !== "object" || !row.id) return null;
+    const roleMeta = getInteractionStaffRole(row.staff_role || row.staff_role_label);
+    return {
+      id: String(row.id),
+      nik: normalizeNik(row.nik),
+      complaintId: String(row.complaint_id || "").trim(),
+      staffName: String(row.staff_name || "").trim(),
+      staffRole: roleMeta.key,
+      staffRoleLabel: String(row.staff_role_label || roleMeta.label),
+      staffRoleShort: roleMeta.shortLabel,
+      unitDetail: String(row.unit_detail || "").trim(),
+      interactionDate: String(row.interaction_date || "").trim(),
+      notes: String(row.notes || "").trim(),
+      source: String(row.source || "manual"),
+      recordedBy: String(row.recorded_by || "").trim(),
+      recordedRole: String(row.recorded_role || "").trim(),
+      recordedUserId: String(row.recorded_user_id || "").trim(),
+      createdAt: String(row.created_at || "")
+    };
+  }
+
   const LOGIN_GUARD_CONFIG = {
     maxAttempts: 5,
     lockoutDurationsMs: [30 * 1000, 120 * 1000, 300 * 1000, 900 * 1000],
@@ -751,7 +880,7 @@
     return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
   }
 
-  async function createComplaintRemote(complaint) {
+  async function createComplaintRemote(complaint, { interactions = [], returnBundle = false } = {}) {
     const payload = mapComplaintToDb(complaint);
     if (normalizeNik(payload.nik).length !== INPUT_LIMITS.nikLength) {
       throw new Error("NIK pelapor wajib terdiri dari 16 digit angka.");
@@ -772,11 +901,29 @@
     }
     payload.detail = detailCheck.value;
 
+    if (Array.isArray(interactions) && interactions.length > 0) {
+      payload.interactions = interactions.slice(0, 15).map((item) => ({
+        staffName: item.staffName,
+        staffRole: item.staffRole,
+        unitDetail: item.unitDetail || "",
+        interactionDate: item.interactionDate || "",
+        notes: item.notes || "",
+        source: "create_ticket"
+      }));
+    }
+
     const res = await localApiJson("/api/complaints", {
       method: "POST",
       body: payload
     });
-    return mapComplaintFromDb(res.data);
+    const mappedComplaint = mapComplaintFromDb(res.data);
+    const mappedInteractions = Array.isArray(res.interactions)
+      ? res.interactions.map(mapInteractionFromDb).filter(Boolean)
+      : [];
+    if (returnBundle) {
+      return { complaint: mappedComplaint, interactions: mappedInteractions };
+    }
+    return mappedComplaint;
   }
 
   async function updateComplaintRemote(complaint) {
@@ -791,6 +938,77 @@
 
   async function deleteComplaintRemote(ticketId) {
     await localApiJson(`/api/complaints/${encodeURIComponent(String(ticketId || ""))}`, {
+      method: "DELETE"
+    });
+  }
+
+  // ==========================================================================
+  // Citizen Contact / Interaction Records (Pihak Selain Kabid: Kasi, Staf, dll.)
+  // ==========================================================================
+  async function fetchInteractions({ nik = "", complaintId = "" } = {}) {
+    const params = new URLSearchParams();
+    const cleanNik = normalizeNik(nik);
+    if (cleanNik.length === 16) params.set("nik", cleanNik);
+    const cleanCid = String(complaintId || "").trim();
+    if (cleanCid) params.set("complaintId", cleanCid);
+    const qs = params.toString();
+    const res = await localApiJson(`/api/interactions${qs ? `?${qs}` : ""}`);
+    return (res.data || []).map(mapInteractionFromDb).filter(Boolean);
+  }
+
+  async function createInteractionsRemote({
+    nik,
+    complaintId = "",
+    items = [],
+    source = "manual",
+    appendTicketLog = false
+  }) {
+    const cleanNik = normalizeNik(nik);
+    if (cleanNik.length !== INPUT_LIMITS.nikLength) {
+      throw new Error("NIK masyarakat wajib terdiri dari 16 digit angka.");
+    }
+    const rawList = Array.isArray(items) ? items : [items];
+    const validated = [];
+    for (const raw of rawList) {
+      const check = validateInteractionEntry(raw);
+      if (!check.ok) throw new Error(check.message);
+      validated.push({
+        staffName: check.value.staffName,
+        staffRole: check.value.staffRole,
+        unitDetail: check.value.unitDetail,
+        interactionDate: check.value.interactionDate,
+        notes: check.value.notes,
+        source
+      });
+    }
+    if (validated.length === 0) {
+      throw new Error("Minimal satu data pihak terkait wajib diisi.");
+    }
+    const res = await localApiJson("/api/interactions", {
+      method: "POST",
+      body: {
+        nik: cleanNik,
+        complaintId: String(complaintId || "").trim(),
+        source,
+        appendTicketLog: Boolean(appendTicketLog),
+        items: validated
+      }
+    });
+    const savedItems = Array.isArray(res.items)
+      ? res.items.map(mapInteractionFromDb).filter(Boolean)
+      : res.data
+        ? [mapInteractionFromDb(res.data)].filter(Boolean)
+        : [];
+    return {
+      items: savedItems,
+      complaint: res.complaint ? mapComplaintFromDb(res.complaint) : null
+    };
+  }
+
+  async function deleteInteractionRemote(id) {
+    const cleanId = String(id || "").trim();
+    if (!cleanId) throw new Error("ID record interaksi tidak valid.");
+    await localApiJson(`/api/interactions/${encodeURIComponent(cleanId)}`, {
       method: "DELETE"
     });
   }
@@ -2343,6 +2561,9 @@
     MAX_SANGGAH,
     INPUT_LIMITS,
     SANGGAH_CATEGORIES,
+    INTERACTION_STAFF_ROLES,
+    getInteractionStaffRole,
+    validateInteractionEntry,
     LOGIN_ROLES,
     LOGIN_GUARD_CONFIG,
     isBackendReady,
@@ -2375,6 +2596,9 @@
     createComplaintRemote,
     updateComplaintRemote,
     deleteComplaintRemote,
+    fetchInteractions,
+    createInteractionsRemote,
+    deleteInteractionRemote,
     fetchUnitNotificationEmails,
     findNotificationEmailOwnerRemote,
     registerUnitNotificationEmailRemote,
